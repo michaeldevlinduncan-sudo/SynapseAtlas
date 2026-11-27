@@ -1,0 +1,1341 @@
+<title>Atlas Project Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@500;600;700&display=swap">
+<style>
+/* Layout: SynapseAtlas workbench. Three-zone top bar, fixed 280px rail + fluid canvas, 1px hairlines, cobalt for actions only. */
+:root {
+  --bg: #FFFFFF; --canvas: #F8FAFC; --surface: #F1F5F9; --border: #E2E8F0; --grid: #CBD5E1;
+  --fg: #0F172A; --muted: #475569; --primary: #2563EB; --primary-ink: #FFFFFF; --accent: #0891B2;
+  --tint: #EFF5FF; --ok: #047857; --warn: #B45309; --bad: #DC2626;
+  --font-display: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-body: "DM Sans", "Segoe UI", system-ui, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B1220; --canvas: #0F172A; --surface: #162033; --border: #243045; --grid: #334155;
+    --fg: #E2E8F0; --muted: #9AA8BC; --primary: #60A5FA; --primary-ink: #0B1220; --accent: #22D3EE;
+    --tint: #132544; --ok: #34D399; --warn: #FBBF24; --bad: #F87171; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B1220; --canvas: #0F172A; --surface: #162033; --border: #243045; --grid: #334155;
+  --fg: #E2E8F0; --muted: #9AA8BC; --primary: #60A5FA; --primary-ink: #0B1220; --accent: #22D3EE;
+  --tint: #132544; --ok: #34D399; --warn: #FBBF24; --bad: #F87171; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.6; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+a { color: var(--primary); }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+.mono, .num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.label { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* top bar */
+.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: var(--bg); border-bottom: 1px solid var(--border); }
+.topbar-in { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 32px; min-height: 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.brand { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+.brand b { font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+.brand span { font-family: var(--font-data); font-size: 12px; color: var(--muted); }
+.nav { display: flex; justify-content: center; gap: 4px; }
+.nav a { text-decoration: none; color: var(--muted); font-weight: 500; padding: 6px 12px; border-radius: 6px; white-space: nowrap; }
+.nav a:hover { color: var(--fg); background: var(--surface); }
+.nav a[aria-current="page"] { color: var(--primary); background: var(--tint); }
+@media (max-width: 820px) {
+  .topbar-in { grid-template-columns: 1fr auto; gap: 8px 16px; padding-block: 8px; }
+  .nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; overflow-x: auto; }
+}
+
+/* buttons and fields */
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--grid); background: var(--bg); border-radius: 6px; padding: 6px 12px; font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; text-decoration: none; color: var(--fg); }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.small { padding: 3px 9px; font-size: 13px; }
+.btn.danger { color: var(--bad); }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field > span { font-size: 13px; font-weight: 500; color: var(--muted); }
+input[type="text"], input[type="date"], input[type="number"], input[type="url"], input[type="search"], select, textarea {
+  width: 100%; border: 1px solid var(--border); background: var(--bg); border-radius: 6px; padding: 7px 10px; }
+textarea { resize: vertical; min-height: 64px; }
+.seg { display: inline-flex; align-self: flex-start; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--bg); padding: 4px 12px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--primary); color: var(--primary-ink); }
+.checks { display: flex; flex-direction: column; gap: 4px; }
+.checks label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.checks input { margin-top: 4px; }
+
+/* split console */
+.split { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: calc(100vh - 57px); }
+.rail { background: var(--surface); border-right: 1px solid var(--border); padding: 20px max(16px, env(safe-area-inset-left, 0px)) 24px; display: flex; flex-direction: column; gap: 20px; }
+.canvas { min-width: 0; padding: 24px max(16px, env(safe-area-inset-right, 0px)) 48px 24px; display: flex; flex-direction: column; gap: 20px; }
+@media (max-width: 900px) {
+  .split { grid-template-columns: 1fr; min-height: 0; align-content: start; }
+  .rail { border-right: 0; border-bottom: 1px solid var(--border); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .canvas { padding-left: max(16px, env(safe-area-inset-left, 0px)); }
+}
+.page { padding: 28px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)); max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+
+/* library */
+.lib { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 24px; align-items: start; }
+@media (max-width: 1200px) { .lib { grid-template-columns: 1fr; } }
+.list { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.row { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border); background: var(--bg); padding: 12px 16px; cursor: pointer; }
+.row:last-child { border-bottom: 0; }
+.row:hover { background: var(--canvas); }
+.row[aria-current="true"] { background: var(--tint); }
+.row[aria-current="true"] .row-title { color: var(--primary); }
+.row-title { font-family: var(--font-display); font-weight: 600; font-size: 15px; line-height: 1.35; }
+.row-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.panel { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 22px 24px; min-width: 0; }
+@media (max-width: 600px) { .panel { padding: 18px 16px; } }
+
+/* brief */
+.brief { display: flex; flex-direction: column; gap: 18px; }
+.brief-head { display: flex; flex-direction: column; gap: 6px; }
+.brief-head h2 { font-size: 22px; font-weight: 600; line-height: 1.25; }
+.brief-meta { font-family: var(--font-data); font-size: 12.5px; color: var(--muted); }
+.brief section { display: flex; flex-direction: column; gap: 4px; }
+.brief p { margin: 0; max-width: 72ch; }
+.brief ol, .brief ul { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 2px; }
+.kv { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 16px; }
+.kv dt { font-weight: 500; }
+.kv dd { margin: 0; color: var(--fg); }
+@media (max-width: 600px) { .kv { grid-template-columns: 1fr; } .kv dd { margin-bottom: 6px; } }
+.lesson { background: var(--canvas); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; font-size: 14px; }
+.notice { border: 1px solid var(--warn); color: var(--fg); background: var(--bg); border-radius: 6px; padding: 10px 14px; font-size: 14px; display: flex; gap: 8px; align-items: flex-start; }
+.notice svg { flex: none; margin-top: 3px; color: var(--warn); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* tables */
+.tablewrap { overflow-x: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th { text-align: left; font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+tr.click { cursor: pointer; }
+tr.click:hover td { background: var(--canvas); }
+.bar { width: 88px; height: 6px; background: var(--surface); border-radius: 3px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--primary); }
+.state { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; white-space: nowrap; }
+.state.ok { color: var(--ok); } .state.warn { color: var(--warn); } .state.bad { color: var(--bad); } .state.mute { color: var(--muted); }
+.summary { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 14px; }
+.summary b { font-family: var(--font-data); font-size: 20px; font-weight: 500; display: block; line-height: 1.2; }
+
+/* people */
+.person { display: inline-flex; align-items: center; gap: 6px; }
+.person img { width: 20px; height: 20px; border-radius: 50%; flex: none; }
+.people { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.picker { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px 2px 6px; font-size: 13px; background: var(--bg); }
+.chip button { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 4px; }
+.menu { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; background: var(--bg); border: 1px solid var(--grid); border-radius: 6px; margin-top: 4px; padding: 4px; display: flex; flex-direction: column; max-height: 240px; overflow-y: auto; }
+.menu button { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 6px 8px; text-align: left; border-radius: 4px; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--surface); }
+.menu img { width: 22px; height: 22px; border-radius: 50%; }
+
+/* project workspace */
+.ws { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .ws { grid-template-columns: 1fr; } }
+.col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.panel h3 { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+.ms { display: flex; flex-direction: column; }
+.ms-item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); align-items: start; }
+.ms-item:last-child { border-bottom: 0; }
+.ms-item .wk { font-family: var(--font-data); font-size: 12.5px; color: var(--muted); padding-top: 2px; }
+.ms-item .t { font-weight: 600; }
+.ms-item .f { font-size: 13.5px; color: var(--muted); }
+.ms-ctl { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+@media (max-width: 600px) { .ms-item { grid-template-columns: 52px minmax(0, 1fr); } .ms-ctl { grid-column: 2; align-items: flex-start; } }
+.rig { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 6px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.rig:last-child { border-bottom: 0; }
+.rig input { grid-column: 1 / -1; font-size: 13px; }
+@media (max-width: 600px) { .rig { grid-template-columns: 1fr; } }
+.log { display: flex; flex-direction: column; }
+.log-item { padding: 10px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.log-item:last-child { border-bottom: 0; }
+.log-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 13px; color: var(--muted); }
+.form { display: flex; flex-direction: column; gap: 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
+.rub { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 6px 12px; align-items: center; }
+
+/* overlay */
+.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 48px) max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); }
+.sheet { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; width: 100%; max-width: 560px; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; }
+
+/* method */
+.steps { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: 10px; }
+.steps li::marker { font-family: var(--font-data); color: var(--muted); }
+.page p { margin: 0; max-width: 72ch; }
+.page ul { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 6px; max-width: 76ch; }
+
+/* toasts */
+#toasts { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 30; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.toast { background: var(--fg); color: var(--bg); border-radius: 6px; padding: 9px 14px; font-size: 14px; max-width: 360px; transition: opacity .18s cubic-bezier(.16, 1, .3, 1); }
+.toast.bad { background: var(--bad); color: #FFFFFF; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+.empty { text-align: left; padding: 28px 24px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+</style>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><b>SynapseAtlas</b><span>Project Studio</span></div>
+    <nav class="nav" aria-label="Sections">
+      <a href="#library" data-route="library">Library</a>
+      <a href="#draft" data-route="draft">Draft</a>
+      <a href="#supervise" data-route="supervise">Projects</a>
+      <a href="#method" data-route="method">Method</a>
+    </nav>
+    <a class="btn primary" id="topAction" href="#method">How it works</a>
+  </div>
+</header>
+<main id="app"></main>
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ content */
+const DOMAINS = ["Physiology", "Neuroscience", "Cardiopulmonary & Autonomic", "Biomechanics & Motor Control",
+  "Genomics & Molecular Biology", "Cognitive Science & Computational Psychiatry", "Endocrinology & Metabolic"];
+
+const MILESTONES = [
+  { k: "question", t: "Question and reading", ug: 1, msc: 4, d: "One-page statement of the question and why it matters, with 3 to 5 key papers." },
+  { k: "data", t: "Data access and quality check", ug: 2, msc: 8, d: "Data downloaded and documented, with a short quality report: missing data, units, timing, artefacts." },
+  { k: "plan", t: "Analysis plan, written before the main analysis", ug: 3, msc: 12, d: "Hypothesis, primary outcome, tests and controls, fixed before looking at the main result." },
+  { k: "baseline", t: "Reproduce a known result", ug: 4, msc: 18, d: "Reproduce a published or descriptive result to show the pipeline works." },
+  { k: "neg", t: "Negative control", ug: 5, msc: 22, d: "Run a test that should find nothing, and show that it doesn't." },
+  { k: "sim", t: "Positive control or simulation", ug: 6, msc: 26, d: "Recover a known effect from simulated data at your real sample size." },
+  { k: "main", t: "Main analysis", ug: 7, msc: 32, d: "The planned analysis, with effect sizes and confidence intervals." },
+  { k: "robust", t: "Robustness checks", ug: 8, msc: 36, d: "The sensitivity analyses named in the plan, and what changes." },
+  { k: "draft", t: "Full draft", ug: 9, msc: 40, d: "A complete draft report or thesis chapter for supervisor feedback." },
+  { k: "final", t: "Final report and talk", ug: 10, msc: 44, d: "Submitted report, shared code and a short presentation." },
+];
+const WEEKS = { UG: 10, MSc: 44 };
+const LEVEL_NAME = { UG: "Undergraduate · 10 weeks", MSc: "Master's · 44 weeks" };
+
+const RIGOR = [
+  { k: "plan", t: "Analysis plan written before the main analysis" },
+  { k: "quality", t: "Data quality and contamination checked" },
+  { k: "neg", t: "Negative control run" },
+  { k: "pos", t: "Positive control or simulation with a known answer" },
+  { k: "confound", t: "Main confounder named and handled" },
+  { k: "effect", t: "Effect sizes with confidence intervals reported" },
+  { k: "ident", t: "Model parameters shown to be recoverable (model projects)" },
+  { k: "null", t: "Results reported whatever the outcome" },
+];
+const RIGOR_STATES = [["todo", "Not started"], ["doing", "In progress"], ["done", "Evidence linked"], ["na", "Not applicable"]];
+const RUBRIC = ["Question and rationale", "Data handling and quality", "Controls and rigour", "Analysis and statistics",
+  "Interpretation and limitations", "Communication", "Independence and process"];
+const RUBRIC_SCALE = ["", "1 · Not yet", "2 · Developing", "3 · Competent", "4 · Strong", "5 · Exceptional"];
+
+const TEMPLATES = [
+  { id: "ehg-labour", title: "Early-warning signals before labour in uterine EHG", domains: ["Physiology"], levels: ["UG", "MSc"],
+    difficulty: "Intermediate", skills: ["Python", "Signal processing", "Statistics"], kind: "open",
+    data: [{ name: "Term-Preterm EHG Database (300 recordings)", url: "https://physionet.org/content/tpehgdb/1.0.1/", access: "Open, PhysioNet" },
+      { name: "Icelandic 16-electrode EHG Database (repeat recordings and labour)", url: "https://physionet.org/content/ehgdb/1.0.0/", access: "Open, PhysioNet" }],
+    question: "Does the electrical activity of the uterus show critical slowing down (rising autocorrelation and variance) as labour approaches, or does labour start like a switch?",
+    why: "What triggers human labour is still unknown, and preterm birth is the leading cause of death in children under five. Competing theories predict different shapes of change before labour, so the shape is evidence.",
+    borrowed: "Early-warning signals for tipping points, from ecology and climate science.",
+    hypothesis: "If labour is a tipping point, load-adjusted autocorrelation and variance of the EHG envelope rise as delivery approaches, beyond the effect of gestational age.",
+    falsify: "No rise against crash-free reference windows, or a rise that disappears once maternal ECG contamination and contraction bursts are accounted for.",
+    methods: ["Filter EHG to the uterine band (0.34–1 Hz) and compute a 1-second RMS envelope.",
+      "Compute autocorrelation, variance and median frequency in 5-minute segments, and separately in the quietest segments.",
+      "Regress each indicator on time to delivery, adjusting for gestational age at recording.",
+      "Use the Icelandic repeat recordings to look within women, with induced deliveries as a control group."],
+    focus: { data: "Measure how much power sits at the maternal heart rate (about 1.1–1.6 Hz) before trusting any frequency feature.",
+      baseline: "Reproduce the known difference in median frequency between term and preterm recordings.",
+      neg: "Repeat the analysis in induced or caesarean deliveries, whose timing was set by clinicians.",
+      sim: "Simulate an envelope with a known slowing trend and check the indicators detect it at realistic noise.",
+      main: "Compare indicator levels over long windows, not changes between two nearby windows." },
+    risks: ["Few women are recorded close to labour, so power is limited.", "Contraction bursts inflate variance and autocorrelation."],
+    stretch: "Master's: test spatial synchronisation across the 16 Icelandic electrodes, the direct test of the control-withdrawal theory of labour onset.",
+    lesson: "In our pilot, an apparent slowing signal was mostly maternal ECG leaking into the 0.3–3 Hz band (a peak at about 1.33 Hz). It vanished once that was accounted for.",
+    provenance: "Labour-onset pilot, November 2026" },
+
+  { id: "soccermon-lag", title: "How long does training fatigue last? A dose-by-lag map", domains: ["Physiology"], levels: ["UG", "MSc"],
+    difficulty: "Intermediate", skills: ["R or Python", "Regression"], kind: "open",
+    data: [{ name: "SoccerMon: two seasons of daily load and wellness from elite women footballers", url: "https://zenodo.org/records/10033832", access: "Open, CC BY 4.0 (subjective.zip, 0.7 MB)" }],
+    question: "After a hard training day, for how many days are next-morning fatigue, soreness and readiness worse, and does a bigger dose do disproportionately more harm?",
+    why: "Healthy athletes give the reference curve against which delayed post-exertional malaise in ME/CFS and long COVID can be judged.",
+    borrowed: "Distributed-lag non-linear models from environmental epidemiology, built for heatwaves and mortality.",
+    hypothesis: "Harm peaks the next morning and fades within 4–5 days, with a roughly linear dose-response.",
+    falsify: "A peak at day 2 or later, or a threshold-like dose-response, in healthy athletes.",
+    methods: ["Build a player-by-day table of session-RPE load and morning wellness.",
+      "Fit a distributed-lag model over lags 1–10 days with player-month fixed effects.",
+      "Use same-day and next-day load as negative controls: wellness is reported before training.",
+      "Reweight for coaches lightening sessions for tired players (inverse-probability weights)."],
+    focus: { data: "Missing load and zero load look the same in the files. Decide how to tell rest days from unreported days.",
+      baseline: "Show the simple next-day correlation between load and fatigue.",
+      neg: "Future load must not predict today's wellness. Report how far it does.",
+      sim: "Simulate players with a known lag curve and coach feedback, and check the model recovers it.",
+      main: "Report the lag curve with confidence intervals for a typical and a hard training day." },
+    risks: ["Wellness scales are coarse (1–5).", "Load explains only a few percent of daily variation."],
+    stretch: "Master's: test whether sensitivity rises with chronic load (Busso's model), and compare physical with psychological wellness items.",
+    lesson: "In our analysis, ignoring the coach-feedback loop understated next-day harm on readiness by about 40%.",
+    provenance: "Post-exertional malaise project, Stage 1, November 2026" },
+
+  { id: "goldencheetah-ef", title: "Heart rate per watt in the days after training", domains: ["Cardiopulmonary & Autonomic", "Physiology"], levels: ["UG", "MSc"],
+    difficulty: "Intermediate", skills: ["Python or R", "Large-data wrangling", "Regression"], kind: "open",
+    data: [{ name: "GoldenCheetah OpenData index tables (642,733 activities, 1,164 athletes)", url: "https://osf.io/6hfpz/", access: "Open, CC0 (use the INDEX folder)" }],
+    question: "Does heart rate at a given power rise or fall in the days after a hard ride, and for how long?",
+    why: "Wearables increasingly infer internal load from heart rate. If heart rate per watt shifts with recent training, those estimates are biased on exactly the recovery days that matter.",
+    borrowed: "The lag-kernel method from training-fatigue research, applied to an objective cardiac outcome.",
+    hypothesis: "Power per heartbeat rises after training (plasma-volume expansion) and decays over about a week.",
+    falsify: "No change, or a fall, once ride intensity, duration, indoor riding and week-level training blocks are controlled.",
+    methods: ["Compute daily training stress (TSS), handling activities without a power meter explicitly.",
+      "Select steady endurance rides and compute normalised power divided by average heart rate.",
+      "Fit lags 1–10 with athlete-month, then athlete-week, fixed effects.",
+      "Use future training load as a negative control."],
+    focus: { data: "Remove impossible dates (years 0001 and 2080) and decide how to treat activities without power.",
+      baseline: "Show the raw relationship between yesterday's load and today's efficiency.",
+      neg: "Future load should not predict today's efficiency. Quantify how much it does.",
+      sim: "Simulate an athlete whose good days lead to more training, and show how that biases the estimate.",
+      main: "Compare month and week fixed-effects models and explain any difference." },
+    risks: ["Riders choose ride type and effort, which confounds the outcome.", "Heat and terrain change heart rate independently of fatigue."],
+    stretch: "Master's: download a subset of raw ride files and measure within-ride cardiac drift.",
+    lesson: "In our analysis the effect ran opposite to a fatigue marker (+0.13 SD the next day), and a failed negative control suggested part of it is reverse causation.",
+    provenance: "Post-exertional malaise project, Stage 1b, November 2026" },
+
+  { id: "mmash-hrv-noise", title: "How noisy is a single morning HRV reading?", domains: ["Cardiopulmonary & Autonomic"], levels: ["UG", "MSc"],
+    difficulty: "Introductory", skills: ["Python", "Basic statistics"], kind: "open",
+    data: [{ name: "MMASH: about 24 hours of beat-to-beat data from 22 healthy young men", url: "https://physionet.org/content/mmash/1.0.0/", access: "Open, PhysioNet" }],
+    question: "How much does one HRV reading (lnRMSSD) vary just because of recording length and timing, comparing 60-second readings with 5-minute readings?",
+    why: "Recovery apps make daily decisions from one morning reading. If measurement noise is large, most day-to-day changes are noise.",
+    borrowed: "Test–retest reliability methods from psychometrics.",
+    hypothesis: "60-second readings vary about 1.5 times more than 5-minute readings.",
+    falsify: "Similar variability at both lengths, or variability dominated by slow overnight drift.",
+    methods: ["Clean beat-to-beat intervals (0.3–2.0 s, at most 20% change between beats).",
+      "Take the final period in bed before getting up.",
+      "Compute lnRMSSD in consecutive 60-second and 300-second windows.",
+      "Estimate noise as the SD across windows and as the SD of adjacent-window differences divided by √2."],
+    focus: { data: "Report how many windows fail the beat-coverage rule and why (device gaps).",
+      baseline: "Reproduce the sample's mean lnRMSSD.",
+      neg: "Shuffle beat order within a window: RMSSD should change, mean heart rate should not.",
+      sim: "Simulate RR series with known RMSSD and check the cleaning and windowing recover it.",
+      main: "Compare noise for 60-second and 300-second readings with bootstrap confidence intervals." },
+    risks: ["Only about 15 usable participants.", "One night per person, so day-to-day biological variation cannot be measured."],
+    stretch: "Master's: combine with a longitudinal HRV dataset to separate measurement noise from day-to-day biology.",
+    lesson: "In our calibration, adjacent 5-minute readings differed by about 0.11–0.13 and 60-second readings by about 0.18 (lnRMSSD units).",
+    provenance: "Post-exertional malaise project, v3 calibration, November 2026" },
+
+  { id: "identifiability-sim", title: "Can a fitness–fatigue model be recovered from daily data?", domains: ["Physiology"], levels: ["MSc", "UG"],
+    difficulty: "Advanced", skills: ["Python", "Optimisation", "Simulation"], kind: "sim",
+    data: [{ name: "Simulation only (optional real-data check on SoccerMon)", url: "https://zenodo.org/records/10033832", access: "No data access needed for the core project" }],
+    question: "When a mechanistic training-response model is fitted to noisy daily data, which parameters come back reliably and which are guesses?",
+    why: "Models of fatigue, overtraining and post-exertional malaise are fitted to individuals. If their parameters are not identifiable, the fitted numbers mean nothing.",
+    borrowed: "Parameter-recovery studies from systems biology and pharmacometrics.",
+    hypothesis: "Delay and threshold are recoverable with a year of data; gain terms that trade off against each other are not.",
+    falsify: "Good recovery of every parameter, or no recovery of delay and threshold, at realistic noise.",
+    methods: ["Implement Banister's fitness–fatigue model plus a delayed, threshold-gated fatigue term.",
+      "Simulate many people from known parameters at several noise levels and durations.",
+      "Refit each person and compare true with recovered values (rank correlation, error).",
+      "Check the optimiser: does each fit explain the data at least as well as the true parameters?"],
+    focus: { data: "Choose load patterns that resemble real training or pacing.",
+      baseline: "Recover the four parameters of the classic Banister model from clean data.",
+      neg: "Fit a model with a delayed term to data simulated without one. No delay should appear.",
+      sim: "This project is the simulation: vary noise (R² 0.05 to 0.5) and duration (90 to 365 days).",
+      main: "Report which parameters pass a recovery threshold (for example ρ ≥ 0.6) under which conditions." },
+    risks: ["Optimiser failure is easy to mistake for non-identifiability.", "Results depend on the simulated parameter ranges."],
+    stretch: "Master's: add measurement channels (HRV, a stand test, monthly handgrip) and test what each one buys.",
+    lesson: "In our runs the full 11-parameter model was not identifiable. The crash delay and threshold were, and so was accumulated capacity loss once a monthly handgrip channel was added.",
+    provenance: "Post-exertional malaise project, Spec v0.3, November 2026" },
+
+  { id: "csd-protocol", title: "Testing an early-warning detector before trusting it", domains: ["Cognitive Science & Computational Psychiatry", "Physiology"], levels: ["MSc"],
+    difficulty: "Advanced", skills: ["Python", "Simulation", "Time series"], kind: "sim",
+    data: [{ name: "Simulation only", url: "", access: "No data access needed" }],
+    question: "Can rising autocorrelation and variance really warn of a crash, and how often do they raise false alarms when nothing is slowing down?",
+    why: "Early-warning claims are spreading in medicine and psychiatry, often without checking that a method finds a known effect and ignores a non-effect.",
+    borrowed: "Positive and negative controls from laboratory science, applied to time-series methods.",
+    hypothesis: "Indicators detect real slowing only when compared as levels over long windows, after load effects are removed properly.",
+    falsify: "Equal signals in models with and without slowing (false positives), or no signal when slowing is built in.",
+    methods: ["Build two simulators: one where recovery slows as reserve erodes, one where it does not.",
+      "Generate crash events and crash-free reference windows.",
+      "Compare changes between nearby windows with levels over 21-day windows.",
+      "Repeat with simple lag adjustment and with model-based adjustment."],
+    focus: { data: "Define crashes and reference windows before running anything.",
+      baseline: "Show the indicators rise in a textbook system approaching a tipping point.",
+      neg: "Run everything on the model without slowing. Any signal there is a false positive.",
+      sim: "Vary measurement noise and process-noise strength, and map detection power.",
+      main: "Report the excess over the negative control, with effect sizes and AUC." },
+    risks: ["Simulation choices drive the results.", "It is easy to tune the method to the simulation."],
+    stretch: "Apply the validated protocol to the n = 1 depression dataset or to real wearable data.",
+    lesson: "In our runs a common protocol missed real slowing, and simple load adjustment produced false alarms. Only stand-test variability over 21 days survived a fitted negative control.",
+    provenance: "Post-exertional malaise project, oracle and fitted checks, November 2026" },
+
+  { id: "depression-n1", title: "Early warnings before a depressive transition (n = 1)", domains: ["Cognitive Science & Computational Psychiatry"], levels: ["UG", "MSc"],
+    difficulty: "Intermediate", skills: ["R or Python", "Time series"], kind: "open",
+    data: [{ name: "Kossakowski et al. 2017: 1,478 diary measurements over 239 days from one person during antidepressant reduction", url: "https://doi.org/10.5334/jopd.29", access: "Open data paper, Journal of Open Psychology Data" }],
+    question: "Did momentary mood become more autocorrelated and more variable before this person's depressive transition, and does that survive reasonable changes to the analysis?",
+    why: "Personal early warnings could time support before relapse, but single-case findings need careful replication before anyone relies on them.",
+    borrowed: "Critical slowing down from ecology and climate science.",
+    hypothesis: "Rolling autocorrelation and variance of mood items rise in the weeks before the symptom shift.",
+    falsify: "No rise, or a rise that depends on one particular window length, detrending choice or item.",
+    methods: ["Fix the mood items and the transition date before analysis.",
+      "Detrend, then compute rolling AR(1) and variance across several window lengths.",
+      "Compare with surrogate series (shuffled or phase-randomised) as a negative control.",
+      "Report robustness across items, windows and detrending choices."],
+    focus: { data: "Check sampling regularity: diary prompts are irregular and nights are missing.",
+      baseline: "Reproduce the original paper's main indicator trend.",
+      neg: "Run the same pipeline on surrogate data with no dynamics and count how often it warns.",
+      sim: "Simulate an approach to a tipping point with the same sampling pattern and check detection.",
+      main: "Report how many analysis choices give a warning, not just the best one." },
+    risks: ["One person, so no generalisation.", "Medication changes are an obvious confounder."],
+    stretch: "Master's: a full multiverse analysis across every reasonable analysis choice.",
+    lesson: "From our work: rising variance alone can come from changing inputs such as boom-and-bust behaviour. Require autocorrelation and variance together.",
+    provenance: "Method transferred from the post-exertional malaise project" },
+
+  { id: "sleep-age", title: "Does sleep recover more slowly from disturbance with age?", domains: ["Neuroscience"], levels: ["MSc", "UG"],
+    difficulty: "Advanced", skills: ["Python (MNE)", "Signal processing"], kind: "open",
+    data: [{ name: "Sleep-EDF Database Expanded (sleep cassette study, ages 25–101)", url: "https://physionet.org/content/sleep-edfx/1.0.0/", access: "Open, PhysioNet" }],
+    question: "After a brief arousal, does slow-wave activity return more slowly in older adults, consistent with reduced resilience?",
+    why: "Ageing reduces deep sleep, but whether the sleep system also becomes less resilient to disturbance is less clear.",
+    borrowed: "Recovery rate after a perturbation, the basis of resilience measures in ecology.",
+    hypothesis: "The time for delta power to return to its pre-arousal level lengthens with age.",
+    falsify: "No age relation once sleep-stage composition and the number of arousals are controlled.",
+    methods: ["Compute 30-second delta power from the Fpz-Cz EEG channel.",
+      "Identify brief shifts from N2/N3 to wake or N1 from the hypnograms.",
+      "Fit a recovery time constant for delta power after each event.",
+      "Relate each person's recovery time to age, adjusting for total N3 and event count."],
+    focus: { data: "Check channel quality and hypnogram alignment for every recording.",
+      baseline: "Reproduce the known decline of N3 sleep with age.",
+      neg: "Use random time points in stable sleep as fake events. No recovery curve should appear.",
+      sim: "Simulate delta power with known recovery times and check the fitting recovers them.",
+      main: "Report the age slope of recovery time with confidence intervals." },
+    risks: ["Arousal detection from 30-second hypnograms is coarse.", "Older participants have more events, which changes estimates."],
+    stretch: "Master's: autocorrelation of delta power across the night as a second resilience measure.",
+    lesson: "From our work: recovery measures need a fake-event negative control, because selecting windows around events can create curves by itself.",
+    provenance: "Method transferred from the post-exertional malaise project" },
+
+  { id: "gait-pd", title: "Stride-time fluctuations in Parkinson's disease", domains: ["Biomechanics & Motor Control", "Neuroscience"], levels: ["UG", "MSc"],
+    difficulty: "Intermediate", skills: ["Python", "Time series"], kind: "open",
+    data: [{ name: "Gait in Parkinson's Disease (force-sensor walking data, patients and controls)", url: "https://physionet.org/content/gaitpdb/1.0.0/", access: "Open, PhysioNet" }],
+    question: "Do stride-to-stride fluctuations lose their long-range correlations in Parkinson's disease, and is the difference robust to walking speed and series length?",
+    why: "Fractal properties of gait have been proposed as markers of motor control and fall risk, but short series make the measure fragile.",
+    borrowed: "Detrended fluctuation analysis (DFA) from statistical physics.",
+    hypothesis: "The DFA exponent α is lower in Parkinson's disease than in controls.",
+    falsify: "No difference after adjusting for speed and stride count, or differences that also appear in shuffled surrogates.",
+    methods: ["Detect heel strikes from total vertical ground reaction force.",
+      "Build stride-interval series and remove turns and pauses.",
+      "Compute DFA α for each walk.",
+      "Compare groups, adjusting for walking speed and series length."],
+    focus: { data: "Inspect force traces for sensor dropouts before detecting strides.",
+      baseline: "Reproduce mean stride time and its coefficient of variation by group.",
+      neg: "Shuffle stride order: α should fall to about 0.5 for everyone.",
+      sim: "Simulate fractional Gaussian noise with known α at your series lengths and measure the bias.",
+      main: "Report the group difference in α with confidence intervals." },
+    risks: ["Series of a few hundred strides make α noisy.", "Medication state and disease severity vary between participants."],
+    stretch: "Master's: compare DFA with sample entropy and test which separates groups better out of sample.",
+    lesson: "From our work: check a method on simulated data with a known answer, at your real sample size, before using it on real data.",
+    provenance: "Rigour checklist from the post-exertional malaise project" },
+
+  { id: "fantasia-complexity", title: "Does heart-rate complexity fall with age, or just variability?", domains: ["Cardiopulmonary & Autonomic"], levels: ["UG", "MSc"],
+    difficulty: "Intermediate", skills: ["Python", "Signal processing"], kind: "open",
+    data: [{ name: "Fantasia Database (20 young and 20 elderly adults, 120 minutes of ECG and respiration)", url: "https://physionet.org/content/fantasia/1.0.0/", access: "Open, PhysioNet" }],
+    question: "Is the lower heart-rate complexity of older adults a genuine nonlinear change, or just lower variability and slower breathing?",
+    why: "Complexity measures are popular in ageing and disease research, but many differences disappear once simpler properties are matched.",
+    borrowed: "Surrogate-data testing from nonlinear physics.",
+    hypothesis: "Sample entropy and DFA differ by age even against surrogates that preserve the power spectrum.",
+    falsify: "Age differences that also appear in phase-randomised surrogates, which would mean they reflect the spectrum, not nonlinearity.",
+    methods: ["Extract RR intervals and clean ectopic beats.",
+      "Compute sample entropy, DFA and standard HRV measures.",
+      "Generate phase-randomised surrogates for each series.",
+      "Compare age effects in real and surrogate series, adjusting for breathing rate."],
+    focus: { data: "Use the respiration channel to estimate each participant's breathing rate.",
+      baseline: "Reproduce the known lower HRV in older participants.",
+      neg: "The surrogates are the negative control for nonlinearity.",
+      sim: "Simulate series with known entropy and check the bias at 120-minute length.",
+      main: "Report the age effect beyond the surrogates, with confidence intervals." },
+    risks: ["Only 40 participants.", "Ectopic beats strongly affect entropy measures."],
+    stretch: "Master's: test whether respiration explains the age difference using cross-spectral methods.",
+    lesson: "From our work: check what a sophisticated measure adds over a simpler one before interpreting it.",
+    provenance: "Rigour checklist from the post-exertional malaise project" },
+
+  { id: "nhanes-fragmentation", title: "Fragmented daily activity and insulin resistance", domains: ["Endocrinology & Metabolic"], levels: ["UG", "MSc"],
+    difficulty: "Intermediate", skills: ["R", "Survey statistics"], kind: "open",
+    data: [{ name: "NHANES 2011–2012 minute-level wrist accelerometry (PAXMIN_G; 2013–2014 is PAXMIN_H)", url: "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2011/DataFiles/PAXMIN_G.htm", access: "Open, US CDC (merge with fasting glucose and insulin files)" }],
+    question: "Is the way activity is broken up across the day, many short bouts or fewer long ones, related to insulin resistance beyond total activity?",
+    why: "If the pattern of activity matters for metabolism independently of its volume, advice could change for people who cannot exercise much.",
+    borrowed: "Transition-probability (fragmentation) measures from survival analysis and network science.",
+    hypothesis: "A higher active-to-rest transition probability is associated with higher HOMA-IR, adjusting for total activity, age, sex and BMI.",
+    falsify: "No association after adjustment, or an equally strong association with a negative-control outcome.",
+    methods: ["Apply wear-time rules and compute daily activity totals from the minute data.",
+      "Compute active-to-rest transition probabilities.",
+      "Merge with fasting glucose and insulin to compute HOMA-IR.",
+      "Fit survey-weighted regressions with the agreed adjustments."],
+    focus: { data: "Apply wear-time rules and document how many participants are lost and why.",
+      baseline: "Reproduce the known association between total activity and HOMA-IR.",
+      neg: "Choose a negative-control outcome that activity fragmentation should not affect, and test it.",
+      sim: "Simulate minute data with known fragmentation and check the metric recovers it.",
+      main: "Report the adjusted association with survey-weighted confidence intervals." },
+    risks: ["Cross-sectional, so it cannot show cause.", "Survey weights and the fasting subsample are easy to get wrong."],
+    stretch: "Master's: test whether the result replicates between the 2011–12 and 2013–14 cycles.",
+    lesson: "From our work: name the main confounder in advance and choose the negative control before seeing results.",
+    provenance: "Rigour checklist from the post-exertional malaise project" },
+
+  { id: "metamex-timing", title: "When do muscle genes respond after exercise?", domains: ["Genomics & Molecular Biology", "Physiology"], levels: ["UG", "MSc"],
+    difficulty: "Intermediate", skills: ["R", "Meta-analysis"], kind: "open",
+    data: [{ name: "MetaMEx: meta-analysis of human skeletal-muscle exercise transcriptomes (66 public datasets)", url: "https://www.metamex.eu/", access: "Open web resource; underlying data in public GEO series" }],
+    question: "Do immediate-early, inflammatory and structural gene groups peak at different times after one exercise bout, and does any group peak 24–72 hours later?",
+    why: "Responses that peak 24–72 hours after exercise match the timing of muscle soreness and post-exertional malaise. Knowing which molecular programmes are that slow points to candidate mechanisms.",
+    borrowed: "Lag-kernel (impulse-response) modelling from training-load research.",
+    hypothesis: "Immediate-early genes peak within hours; inflammatory and repair programmes peak at 24–48 hours.",
+    falsify: "No separation in timing between gene groups, or differences explained by which studies sampled which time points.",
+    methods: ["Define the gene groups before looking at results.",
+      "Extract effect sizes by post-exercise time point from MetaMEx or the underlying GEO studies.",
+      "Fit simple time-course curves per gene group, with study as a random effect.",
+      "Use housekeeping genes as a negative control."],
+    focus: { data: "Record which study contributes which time point. Time points do not come from the same people.",
+      baseline: "Reproduce a well-known early responder such as NR4A3.",
+      neg: "Housekeeping genes should show no time course.",
+      sim: "Simulate studies that sample different time points and show how that alone can create false patterns.",
+      main: "Report peak times per gene group with uncertainty." },
+    risks: ["Different studies, protocols and people contribute different time points.", "Few studies sample beyond 24 hours."],
+    stretch: "Master's: compare acute responses in people with and without metabolic disease.",
+    lesson: "From our work: never align or correlate measurements from different people as if they were one time series.",
+    provenance: "Lag-kernel method from the post-exertional malaise project" },
+];
+const VERIFIED_URLS = new Set(TEMPLATES.flatMap(t => t.data.map(d => d.url)).filter(Boolean));
+
+/* ------------------------------------------------------------------ helpers */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else if (k === "checked") el.checked = !!v;
+    else if (v === true) el.setAttribute(k, "");
+    else el.setAttribute(k, String(v));
+  }
+  for (const c of kids.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function icon(name, size = 14) {
+  const s = document.createElementNS(SVGNS, "svg");
+  s.setAttribute("width", size); s.setAttribute("height", size); s.setAttribute("viewBox", "0 0 16 16");
+  s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.8");
+  s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
+  const P = { check: ["M3 8.5l3 3 7-7"], alert: ["M8 2l6.5 11.5h-13z", "M8 6.5v3", "M8 11.6v.1"], block: ["M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4z", "M3.6 3.6l8.8 8.8"],
+    clock: ["M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4z", "M8 4.5v3.8l2.5 1.5"], pause: ["M6 4v8", "M10 4v8"], dot: ["M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z"] };
+  for (const d of P[name] || P.dot) { const p = document.createElementNS(SVGNS, "path"); p.setAttribute("d", d); s.append(p); }
+  return s;
+}
+function stateLabel(kind) {
+  const M = { ok: ["ok", "check", "On track"], attention: ["warn", "alert", "Needs attention"], blocked: ["bad", "block", "Blocked"],
+    completed: ["ok", "check", "Completed"], paused: ["mute", "pause", "Paused"], upcoming: ["mute", "clock", "Not started"] };
+  const [c, i, t] = M[kind] || M.ok;
+  return h("span", { class: "state " + c }, icon(i), t);
+}
+function newId(prefix) { return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+const DAY = 86400000;
+function today() { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+function parseDate(s) { if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+function isoDate(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function fmtDate(d) { return d ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""; }
+function dueOf(start, week) { return start ? new Date(start.getTime() + (week * 7 - 1) * DAY) : null; }
+function safeUrl(u) { return typeof u === "string" && /^https:\/\//i.test(u) ? u : ""; }
+function str(v, max = 2000) { return typeof v === "string" ? v.trim().slice(0, max) : ""; }
+function strs(v, n = 8) { return Array.isArray(v) ? v.map(x => str(x, 400)).filter(Boolean).slice(0, n) : []; }
+function relDays(iso) {
+  if (!iso) return "never";
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / DAY);
+  return d <= 0 ? "today" : d === 1 ? "1 day ago" : d + " days ago";
+}
+let toastTimer = 0;
+function toast(msg, kind) {
+  const box = document.getElementById("toasts");
+  const t = h("div", { class: "toast" + (kind === "bad" ? " bad" : "") }, msg);
+  box.append(t);
+  setTimeout(() => { t.style.opacity = "0"; setTimeout(() => t.remove(), 220); }, kind === "bad" ? 6000 : 2600);
+}
+function writeErr(e) {
+  switch (e && e.code) {
+    case "invalid_argument": return "That change wasn't allowed. Students need Contributor access and supervisors need Editor access to this page.";
+    case "quota_exceeded": return "The shared store is full. Delete old check-ins or finished projects, then try again.";
+    case "resource_exhausted": return "Too many changes at once. Wait a moment and try again.";
+    case "revoked": return "Your access to this page changed. Reload it to continue.";
+    default: return "Couldn't save. Check your connection and try again.";
+  }
+}
+async function save(fn, okMsg) {
+  try { await fn(); if (okMsg) toast(okMsg); return true; }
+  catch (e) { toast(writeErr(e), "bad"); return false; }
+}
+
+/* ------------------------------------------------------------------ state */
+const S = {
+  route: { view: "library" }, sel: TEMPLATES[0].id, briefLevel: "UG",
+  filters: { level: "any", domains: new Set(), kind: "any", q: "" },
+  db: null, user: null, me: null, isSup: false, canWrite: null, sample: null, downloads: null,
+  projects: {}, checkins: {}, feedback: {}, signoffs: {}, assessments: {}, templates: {},
+  loaded: false, loadNote: "", superviseFilter: "mine",
+  draft: null, drafting: null,
+};
+
+/* ------------------------------------------------------------------ people */
+function who(uid) {
+  return h("span", { class: "person", "data-uid": uid }, h("img", { alt: "" }), h("span", { class: "nm" }, "…"));
+}
+async function fillPeople(root) {
+  const els = [...root.querySelectorAll("[data-uid]")];
+  if (!els.length) return;
+  if (!S.user) { els.forEach(e => { e.querySelector(".nm").textContent = "Someone"; e.querySelector("img").remove(); }); return; }
+  const ids = [...new Set(els.map(e => e.dataset.uid))];
+  const ps = await S.user.profiles(ids);
+  for (const e of els) {
+    const p = ps[e.dataset.uid];
+    const nm = e.querySelector(".nm"), img = e.querySelector("img");
+    if (nm) nm.textContent = (p && p.name ? p.name : "Someone") + (p && p.isMe ? " (you)" : "");
+    if (img && p && p.avatarUrl) img.setAttribute("src", p.avatarUrl);
+  }
+}
+function peoplePicker(initial, idBase) {
+  const sel = new Set(initial || []);
+  const chips = h("div", { class: "chips" });
+  const menu = h("div", { class: "menu", hidden: true, role: "listbox" });
+  const inp = h("input", { type: "text", id: idBase, placeholder: "Search people by name", autocomplete: "off" });
+  async function search(q) {
+    if (!S.user) return;
+    const res = await S.user.search(q);
+    const opts = res.filter(p => !sel.has(p.id));
+    menu.replaceChildren(...opts.map(p => h("button", { type: "button", role: "option",
+      onclick: () => { sel.add(p.id); draw(); inp.value = ""; menu.hidden = true; inp.focus(); } },
+      h("img", { src: p.avatarUrl, alt: "" }), h("span", null, p.name))));
+    if (!opts.length && q) menu.replaceChildren(h("div", { class: "muted", style: "padding:6px 8px;font-size:13px" },
+      "No match. People need to be in your organisation or already invited to this page."));
+    menu.hidden = !menu.childElementCount;
+  }
+  inp.addEventListener("focus", () => search(""));
+  inp.addEventListener("input", () => search(inp.value));
+  inp.addEventListener("blur", () => setTimeout(() => { menu.hidden = true; }, 180));
+  function draw() {
+    chips.replaceChildren(...[...sel].map(id => h("span", { class: "chip" }, who(id),
+      h("button", { type: "button", "aria-label": "Remove", onclick: () => { sel.delete(id); draw(); } }, "×"))));
+    fillPeople(chips);
+  }
+  draw();
+  return { el: h("div", { class: "picker" }, chips, inp, menu), get: () => [...sel] };
+}
+
+/* ------------------------------------------------------------------ briefs */
+function allTemplates() {
+  const saved = Object.entries(S.templates).map(([id, d]) => ({ ...(d.brief || {}), id: "db-" + id, dbId: id, saved: true, createdBy: d.createdBy }));
+  return [...TEMPLATES, ...saved];
+}
+function findTemplate(id) { return allTemplates().find(t => t.id === id); }
+
+function renderBrief(b, opts = {}) {
+  const level = opts.level || S.briefLevel;
+  const meta = [(b.domains || []).join(" / "), b.difficulty, (b.skills || []).join(", ")].filter(Boolean).join(" · ");
+  const sec = (label, ...content) => h("section", null, h("div", { class: "label" }, label), ...content);
+  const data = (b.data || []).map(d => {
+    const url = safeUrl(d.url);
+    const verified = url && VERIFIED_URLS.has(url);
+    return h("li", null, url ? h("a", { href: url, target: "_blank", rel: "noopener" }, d.name) : h("span", null, d.name),
+      d.access ? h("span", { class: "muted" }, " · " + d.access) : null,
+      url && !verified ? h("span", { class: "state warn", style: "margin-left:6px" }, icon("alert", 12), "Unverified link") : null);
+  });
+  const ms = MILESTONES.map(m => h("tr", null,
+    h("td", { class: "mono" }, "Wk " + (level === "UG" ? m.ug : m.msc)),
+    h("td", null, h("div", { style: "font-weight:500" }, m.t), h("div", { class: "muted", style: "font-size:13.5px" }, (b.focus && b.focus[m.k]) || m.d))));
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Level" },
+    ...["UG", "MSc"].map(l => h("button", { type: "button", "aria-pressed": String(level === l),
+      onclick: () => { S.briefLevel = l; if (opts.onLevel) opts.onLevel(l); } }, l === "UG" ? "Undergraduate" : "Master's")));
+  return h("article", { class: "brief" },
+    opts.banner || null,
+    h("div", { class: "brief-head" }, h("h2", null, b.title || "Untitled project"), h("div", { class: "brief-meta" }, meta)),
+    sec("Question", h("p", null, b.question)),
+    b.why ? sec("Why it matters", h("p", null, b.why)) : null,
+    b.borrowed ? sec("Idea borrowed from another field", h("p", null, b.borrowed)) : null,
+    sec("Hypothesis and what would prove it wrong",
+      h("dl", { class: "kv" }, h("dt", null, "Prediction"), h("dd", null, b.hypothesis), h("dt", null, "Falsified if"), h("dd", null, b.falsify))),
+    sec("Data", h("ul", null, data)),
+    (b.methods || []).length ? sec("Methods", h("ol", null, b.methods.map(x => h("li", null, x)))) : null,
+    h("section", null, h("div", { class: "actions", style: "justify-content:space-between" }, h("div", { class: "label" }, "Milestones"), opts.noLevel ? null : seg),
+      h("div", { class: "tablewrap", style: "margin-top:6px" }, h("table", null, h("tbody", null, ms)))),
+    (b.risks || []).length ? sec("Risks", h("ul", null, b.risks.map(x => h("li", null, x)))) : null,
+    b.stretch ? sec("Extension", h("p", null, b.stretch)) : null,
+    b.lesson ? sec("Lesson from our pilot work", h("div", { class: "lesson" }, b.lesson, b.provenance ? h("div", { class: "muted mono", style: "font-size:12px;margin-top:4px" }, b.provenance) : null)) : null,
+  );
+}
+function briefMarkdown(b, level) {
+  const L = [];
+  L.push("# " + (b.title || "Untitled project"), "");
+  L.push("*" + [LEVEL_NAME[level], (b.domains || []).join(" / "), b.difficulty].filter(Boolean).join(" · ") + "*", "");
+  const add = (h2, txt) => { if (txt) L.push("## " + h2, "", txt, ""); };
+  add("Question", b.question); add("Why it matters", b.why); add("Idea borrowed from another field", b.borrowed);
+  add("Hypothesis", b.hypothesis); add("Falsified if", b.falsify);
+  L.push("## Data", "", ...(b.data || []).map(d => "- " + d.name + (safeUrl(d.url) ? " (" + d.url + ")" : "") + (d.access ? " · " + d.access : "")), "");
+  if ((b.methods || []).length) L.push("## Methods", "", ...b.methods.map((m, i) => (i + 1) + ". " + m), "");
+  L.push("## Milestones", "", ...MILESTONES.map(m => "- Week " + (level === "UG" ? m.ug : m.msc) + ": " + m.t + ". " + ((b.focus && b.focus[m.k]) || m.d)), "");
+  L.push("## Rigour checklist", "", ...RIGOR.map(r => "- [ ] " + r.t), "");
+  if ((b.risks || []).length) L.push("## Risks", "", ...b.risks.map(r => "- " + r), "");
+  add("Extension", b.stretch); add("Lesson from our pilot work", b.lesson);
+  return L.join("\n");
+}
+function atlasJson(b, level) {
+  return JSON.stringify({
+    schema: "synapseatlas.student-project/0.1", source: "Atlas Project Studio", title: b.title, level,
+    domains: b.domains || [], question: b.question, hypothesis: b.hypothesis, falsification: b.falsify, borrowedIdea: b.borrowed,
+    datasets: (b.data || []).map(d => ({ name: d.name, url: safeUrl(d.url) || null, access: d.access || null, linkVerified: VERIFIED_URLS.has(safeUrl(d.url)) })),
+    milestones: MILESTONES.map(m => ({ key: m.k, title: m.t, week: level === "UG" ? m.ug : m.msc, focus: (b.focus && b.focus[m.k]) || m.d })),
+    rigourChecklist: RIGOR.map(r => r.k),
+  }, null, 2);
+}
+async function copyText(text, label) {
+  try { await navigator.clipboard.writeText(text); toast(label + " copied"); }
+  catch { toast("Your browser blocked copying. Try again, or use Download.", "bad"); }
+}
+async function downloadMd(b, level) {
+  if (!S.downloads) return;
+  const name = (b.title || "project").replace(/[^A-Za-z0-9 -]/g, "").trim().replace(/\s+/g, "-").toLowerCase().slice(0, 60) || "project";
+  try { await S.downloads.save({ filename: name + "-" + level.toLowerCase() + ".md", data: briefMarkdown(b, level) }); }
+  catch (e) { if (e && e.code !== "declined") toast("Download isn't available here. Use Copy instead.", "bad"); }
+}
+function briefActions(b, opts = {}) {
+  const level = S.briefLevel;
+  return h("div", { class: "actions" },
+    S.isSup && S.db ? h("button", { class: "btn primary", type: "button", onclick: () => openStart(b) }, "Start this project") : null,
+    h("button", { class: "btn", type: "button", onclick: () => copyText(briefMarkdown(b, level), "Brief") }, "Copy brief"),
+    h("button", { class: "btn", type: "button", onclick: () => copyText(atlasJson(b, level), "SynapseAtlas JSON") }, "Copy as SynapseAtlas JSON"),
+    S.downloads ? h("button", { class: "btn", type: "button", onclick: () => downloadMd(b, level) }, "Download .md") : null,
+    opts.extra || null);
+}
+
+/* ------------------------------------------------------------------ views: library */
+function viewLibrary() {
+  const f = S.filters;
+  const listBox = h("div", { class: "list", role: "list" });
+  const detail = h("div", { class: "panel" });
+  const count = h("div", { class: "muted mono", style: "font-size:12.5px" });
+  function matches(t) {
+    if (f.level !== "any" && !(t.levels || ["UG", "MSc"]).includes(f.level)) return false;
+    if (f.kind !== "any" && (t.kind || "open") !== f.kind) return false;
+    if (f.domains.size && !(t.domains || []).some(d => f.domains.has(d))) return false;
+    if (f.q) { const q = f.q.toLowerCase(); if (!((t.title || "") + " " + (t.question || "")).toLowerCase().includes(q)) return false; }
+    return true;
+  }
+  function draw() {
+    const items = allTemplates().filter(matches);
+    count.textContent = items.length + " of " + allTemplates().length + " projects";
+    if (!items.some(t => t.id === S.sel) && items.length) S.sel = items[0].id;
+    listBox.replaceChildren(...(items.length ? items.map(t => h("button", { class: "row", type: "button", role: "listitem", "aria-current": String(t.id === S.sel),
+      onclick: () => { S.sel = t.id; draw(); if (window.innerWidth < 1200) detail.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+      h("div", { class: "row-title" }, t.title),
+      h("div", { class: "row-meta" }, [(t.domains || []).join(" / "), (t.levels || []).map(l => l === "UG" ? "UG" : "MSc").join(" / "),
+        t.kind === "sim" ? "Simulation" : "Open data", t.saved ? "Saved by a supervisor" : null].filter(Boolean).join(" · "))))
+      : [h("div", { class: "empty" }, h("div", null, "No projects match these filters."),
+          h("button", { class: "btn", type: "button", onclick: resetFilters }, "Reset filters"))]));
+    const t = items.find(x => x.id === S.sel);
+    if (!t) { detail.replaceChildren(h("p", { class: "muted" }, "Choose a project to see its brief.")); return; }
+    const del = t.saved && S.isSup ? confirmButton("Remove from library", async () => {
+      await save(() => S.db.doc("templates/" + t.dbId).delete(), "Removed from library");
+    }) : null;
+    detail.replaceChildren(renderBrief(t, { onLevel: () => draw(),
+      banner: t.saved ? h("div", { class: "notice" }, icon("alert"), "Saved by a supervisor. Check dataset links marked unverified before assigning.") : null }),
+      h("div", { style: "margin-top:18px" }, briefActions(t, { extra: del })));
+  }
+  function resetFilters() { f.level = "any"; f.kind = "any"; f.domains.clear(); f.q = ""; render(); }
+  const seg = (key, opts) => h("div", { class: "seg", role: "group" }, ...opts.map(([v, l]) =>
+    h("button", { type: "button", "aria-pressed": String(f[key] === v), onclick: (e) => {
+      f[key] = v; [...e.currentTarget.parentNode.children].forEach(b => b.setAttribute("aria-pressed", String(b === e.currentTarget))); draw(); } }, l)));
+  const rail = h("aside", { class: "rail" },
+    h("div", { class: "field" }, h("span", null, "Search"), h("input", { type: "search", id: "libq", value: f.q, placeholder: "Title or question",
+      oninput: (e) => { f.q = e.target.value; draw(); } })),
+    h("div", { class: "field" }, h("span", null, "Level"), seg("level", [["any", "Any"], ["UG", "UG"], ["MSc", "MSc"]])),
+    h("div", { class: "field" }, h("span", null, "Data"), seg("kind", [["any", "Any"], ["open", "Open data"], ["sim", "Simulation"]])),
+    h("div", { class: "field" }, h("span", null, "Domain"), h("div", { class: "checks" }, DOMAINS.map((d, i) =>
+      h("label", null, h("input", { type: "checkbox", id: "dom" + i, checked: f.domains.has(d),
+        onchange: (e) => { e.target.checked ? f.domains.add(d) : f.domains.delete(d); draw(); } }), d)))),
+    h("p", { class: "muted", style: "font-size:13px;margin:0" }, "Every dataset link in the built-in library was checked on 26 Nov 2026. Each brief follows the same rigour checklist."));
+  const canvas = h("div", { class: "canvas" },
+    h("div", { class: "actions", style: "justify-content:space-between" }, h("h1", { style: "font-size:20px;font-weight:600" }, "Project library"), count),
+    h("div", { class: "lib" }, listBox, detail));
+  draw();
+  S.refreshCurrent = draw;
+  return h("div", { class: "split" }, rail, canvas);
+}
+function confirmButton(label, action) {
+  const b = h("button", { class: "btn danger", type: "button" }, label);
+  let armed = false, t = 0;
+  b.addEventListener("click", async () => {
+    if (!armed) { armed = true; b.textContent = "Confirm: " + label.toLowerCase(); t = setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
+    clearTimeout(t); b.disabled = true; await action(); b.disabled = false; armed = false; b.textContent = label;
+  });
+  return b;
+}
+
+/* ------------------------------------------------------------------ start project */
+function openStart(b) {
+  if (!S.db || !S.isSup) return;
+  const close = () => ov.remove();
+  const lvl = { v: S.briefLevel };
+  const title = h("input", { type: "text", id: "st-title", value: b.title || "" });
+  const start = h("input", { type: "date", id: "st-date", value: isoDate(today()) });
+  const studs = peoplePicker([], "st-stud");
+  const sups = peoplePicker(S.me && S.me.id ? [S.me.id] : [], "st-sup");
+  const lvSeg = h("div", { class: "seg", role: "group" }, ...["UG", "MSc"].map(l => h("button", { type: "button", "aria-pressed": String(lvl.v === l),
+    onclick: (e) => { lvl.v = l; [...e.currentTarget.parentNode.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); } },
+    l === "UG" ? "Undergraduate (10 wk)" : "Master's (44 wk)")));
+  const err = h("div", { class: "muted", style: "font-size:13px" });
+  const go = h("button", { class: "btn primary", type: "button" }, "Create project");
+  go.addEventListener("click", async () => {
+    const students = studs.get();
+    if (!title.value.trim()) { err.textContent = "Give the project a title."; return; }
+    if (!parseDate(start.value)) { err.textContent = "Choose a start date."; return; }
+    if (!students.length) { err.textContent = "Add at least one student. They need Contributor access to this page to log check-ins."; return; }
+    go.disabled = true;
+    const id = newId("p");
+    const brief = { ...b }; delete brief.saved; delete brief.dbId; delete brief.createdBy;
+    const doc = {
+      title: title.value.trim().slice(0, 140), level: lvl.v, templateId: b.id || null, brief,
+      studentIds: students, supervisorIds: sups.get(), startDate: start.value, status: "active",
+      milestones: MILESTONES.map(m => ({ key: m.k, title: m.t, week: lvl.v === "UG" ? m.ug : m.msc, focus: (b.focus && b.focus[m.k]) || m.d, done: false, doneAt: null })),
+      rigor: Object.fromEntries(RIGOR.map(r => [r.k, { state: "todo", evidence: "" }])),
+      createdBy: S.me.id, createdAt: new Date().toISOString(),
+    };
+    const ok = await save(() => S.db.doc("projects/" + id).set(doc), "Project created");
+    go.disabled = false;
+    if (ok) { close(); location.hash = "p-" + id; }
+  });
+  const ov = h("div", { class: "overlay", onclick: (e) => { if (e.target === ov) close(); } },
+    h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "Start a project" },
+      h("h2", { style: "font-size:18px" }, "Start a project"),
+      h("label", { class: "field" }, h("span", null, "Title"), title),
+      h("div", { class: "field" }, h("span", null, "Level"), lvSeg),
+      h("label", { class: "field" }, h("span", null, "Start date"), start),
+      h("div", { class: "field" }, h("span", null, "Students"), studs.el),
+      h("div", { class: "field" }, h("span", null, "Supervisors"), sups.el),
+      err,
+      h("div", { class: "actions" }, go, h("button", { class: "btn", type: "button", onclick: close }, "Cancel"))));
+  document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+  document.body.append(ov);
+  title.focus();
+}
+
+/* ------------------------------------------------------------------ views: draft with Claude */
+function draftPrompt(o) {
+  const levelText = o.level === "UG" ? "undergraduate (10-week)" : "master's (about 44-week)";
+  const dataList = TEMPLATES.flatMap(t => t.data).filter(d => d.url).filter((d, i, a) => a.findIndex(x => x.url === d.url) === i)
+    .map(d => "- " + d.name + " | " + d.url + " | " + d.access).join("\n");
+  return [
+    "Design one research project brief for a " + levelText + " student.",
+    "Domains: " + (o.domains.length ? o.domains.join("; ") : "any of: " + DOMAINS.join("; ")) + ".",
+    "Student interests: " + (o.topic || "not stated") + ".",
+    "Student skills: " + (o.skills || "not stated") + ".",
+    "Data preference: " + ({ open: "an open dataset", sim: "simulation only", any: "either open data or simulation" })[o.kind] + ".",
+    "",
+    "The brief must follow this method:",
+    "1. Start from an open problem with real consequences.",
+    "2. Borrow one specific tool or idea from another field.",
+    "3. State the hypothesis as a prediction about the shape or direction of an effect, and say what result would falsify it.",
+    "4. Use open data or simulation, with an analysis plan written before the main analysis.",
+    "5. Include a negative control (a test that should find nothing) and a positive control or simulation with a known answer.",
+    "6. Report effect sizes with confidence intervals, and report null results.",
+    "Only correlate signals measured in the same people at the same time.",
+    "",
+    "Allowed datasets (name | url | access). Use only these, copying name and url exactly, or use simulation. If none fits, give one data item named \"Dataset to be identified by the supervisor\" with an empty url:",
+    dataList,
+    "Never invent datasets, URLs, accession numbers, citations or numerical results, and never claim prior findings.",
+    "",
+    "Reply with only a JSON object of this shape:",
+    '{"title": string (max 80 characters), "domains": [strings from the domain list], "difficulty": "Introductory" | "Intermediate" | "Advanced", "skills": [strings],',
+    ' "question": string, "why": string, "borrowed": string, "hypothesis": string, "falsify": string,',
+    ' "data": [{"name": string, "url": string, "access": string}], "methods": [4 short strings],',
+    ' "focus": {"data": string, "baseline": string, "neg": string, "sim": string, "main": string}, "risks": [2 strings], "stretch": string}',
+    "Write plain, short sentences a student can act on.",
+  ].join("\n");
+}
+function cleanDraft(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const focus = raw.focus && typeof raw.focus === "object" ? raw.focus : {};
+  const b = {
+    title: str(raw.title, 120) || "Untitled project", domains: strs(raw.domains, 4).filter(d => DOMAINS.includes(d)),
+    difficulty: ["Introductory", "Intermediate", "Advanced"].includes(raw.difficulty) ? raw.difficulty : "",
+    skills: strs(raw.skills, 5), question: str(raw.question), why: str(raw.why), borrowed: str(raw.borrowed),
+    hypothesis: str(raw.hypothesis), falsify: str(raw.falsify), methods: strs(raw.methods, 6),
+    focus: { data: str(focus.data, 400), baseline: str(focus.baseline, 400), neg: str(focus.neg, 400), sim: str(focus.sim, 400), main: str(focus.main, 400) },
+    risks: strs(raw.risks, 4), stretch: str(raw.stretch, 600),
+    data: (Array.isArray(raw.data) ? raw.data : []).slice(0, 3).map(d => ({ name: str(d && d.name, 200) || "Dataset to be identified by the supervisor",
+      url: safeUrl(d && d.url), access: str(d && d.access, 200) })),
+    kind: "open", levels: [S.draftLevel || "UG"], provenance: "Drafted with Claude, " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
+  };
+  if (!b.data.length) b.data = [{ name: "Dataset to be identified by the supervisor", url: "", access: "" }];
+  if (b.data.every(d => !d.url)) b.kind = "sim";
+  if (!b.question || !b.hypothesis) return null;
+  return b;
+}
+function viewDraft() {
+  const out = h("div", { class: "panel" });
+  const o = { level: S.draftLevel || "UG", domains: new Set(), kind: "any" };
+  const topic = h("textarea", { id: "dr-topic", rows: 3, placeholder: "For example: wearables and recovery, sleep and ageing, glucose and activity" });
+  const skills = h("input", { type: "text", id: "dr-skills", placeholder: "For example: Python, basic statistics" });
+  const status = h("div", { class: "muted", style: "font-size:13px" });
+  const go = h("button", { class: "btn primary", type: "button" }, "Draft brief");
+  const stop = h("button", { class: "btn", type: "button", hidden: true }, "Stop");
+  const segF = (key, opts) => h("div", { class: "seg", role: "group" }, ...opts.map(([v, l]) => h("button", { type: "button", "aria-pressed": String(o[key] === v),
+    onclick: (e) => { o[key] = v; if (key === "level") S.draftLevel = v; [...e.currentTarget.parentNode.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); } }, l)));
+  function showDraft() {
+    if (!S.draft) {
+      out.replaceChildren(h("div", { class: "empty" }, h("h3", { style: "font-size:16px" }, "Draft a new project with Claude"),
+        h("p", { class: "muted", style: "margin:0;max-width:60ch" }, "Describe the student and the area. Claude drafts a brief in the same format as the library, using only the verified datasets listed there or a simulation. A supervisor reviews it before anyone uses it.")));
+      return;
+    }
+    const b = S.draft;
+    const saveBtn = S.isSup && S.db ? h("button", { class: "btn", type: "button", onclick: async () => {
+      const id = newId("t");
+      await save(() => S.db.doc("templates/" + id).set({ brief: b, createdBy: S.me.id, createdAt: new Date().toISOString() }), "Saved to library");
+    } }, "Save to library") : null;
+    out.replaceChildren(renderBrief(b, { onLevel: showDraft,
+      banner: h("div", { class: "notice" }, icon("alert"), "Draft from Claude. A supervisor must check the question, data and methods before a student starts. Links marked unverified are not in the checked list.") }),
+      h("div", { style: "margin-top:18px" }, briefActions(b, { extra: saveBtn })));
+  }
+  let ctl = null;
+  go.addEventListener("click", async () => {
+    if (!S.sample) return;
+    ctl = new AbortController();
+    go.disabled = true; stop.hidden = false; status.textContent = "Thinking… this usually takes under a minute.";
+    try {
+      const raw = await S.sample.json(draftPrompt({ level: o.level, domains: [...o.domains], kind: o.kind, topic: topic.value.trim().slice(0, 600), skills: skills.value.trim().slice(0, 200) }),
+        { signal: ctl.signal, cache: false });
+      const b = cleanDraft(raw);
+      if (!b) { status.textContent = "Claude's reply was incomplete. Try again, or narrow the request."; }
+      else { S.draft = b; S.briefLevel = o.level; status.textContent = ""; showDraft(); }
+    } catch (e) {
+      const c = e && e.code;
+      status.textContent = c === "cancelled" ? "" : c === "not_granted" || c === "sampling_disabled" ? "Drafting with Claude isn't allowed in this view. The library still works."
+        : c === "rate_limited" ? "Claude is busy or your usage limit is reached. Try again later."
+        : c === "invalid_json" ? "Claude's reply couldn't be read. Try again." : "Drafting failed. Try again in a moment.";
+      if (c === "not_granted" || c === "sampling_disabled") go.hidden = true;
+    } finally { go.disabled = false; stop.hidden = true; ctl = null; }
+  });
+  stop.addEventListener("click", () => ctl && ctl.abort());
+  const rail = h("aside", { class: "rail" },
+    h("div", { class: "field" }, h("span", null, "Level"), segF("level", [["UG", "Undergraduate"], ["MSc", "Master's"]])),
+    h("div", { class: "field" }, h("span", null, "Domains"), h("div", { class: "checks" }, DOMAINS.map((d, i) =>
+      h("label", null, h("input", { type: "checkbox", id: "drd" + i, onchange: (e) => { e.target.checked ? o.domains.add(d) : o.domains.delete(d); } }), d)))),
+    h("label", { class: "field" }, h("span", null, "Student interests"), topic),
+    h("label", { class: "field" }, h("span", null, "Student skills"), skills),
+    h("div", { class: "field" }, h("span", null, "Data"), segF("kind", [["any", "Either"], ["open", "Open data"], ["sim", "Simulation"]])),
+    S.sample ? h("div", { class: "actions" }, go, stop) : h("p", { class: "muted", style: "font-size:13px;margin:0" }, "Drafting with Claude isn't available in this view. Use the library instead."),
+    status,
+    h("p", { class: "muted", style: "font-size:12.5px;margin:0" }, "Drafting uses your own Claude usage. Your browser asks once before the first draft."));
+  showDraft();
+  S.refreshCurrent = null;
+  return h("div", { class: "split" }, rail, h("div", { class: "canvas" }, h("h1", { style: "font-size:20px;font-weight:600" }, "Draft a project"), out));
+}
+
+/* ------------------------------------------------------------------ project status */
+function projectInfo(pid) {
+  const p = S.projects[pid];
+  const start = parseDate(p.startDate), t0 = today();
+  const ms = Array.isArray(p.milestones) ? p.milestones : [];
+  const done = ms.filter(m => m.done).length;
+  const overdue = ms.filter(m => !m.done && start && dueOf(start, m.week) < t0);
+  const next = ms.find(m => !m.done) || null;
+  const cks = Object.entries(S.checkins).filter(([, c]) => c.projectId === pid).sort((a, b) => String(b[1].createdAt).localeCompare(String(a[1].createdAt)));
+  const last = cks[0] ? cks[0][1] : null;
+  const started = start && start <= t0;
+  const week = started ? Math.floor((t0 - start) / (7 * DAY)) + 1 : 0;
+  const quietDays = last ? (Date.now() - new Date(last.createdAt).getTime()) / DAY : (started ? (t0 - start) / DAY : 0);
+  let status = "ok";
+  if (p.status === "completed") status = "completed";
+  else if (p.status === "paused") status = "paused";
+  else if (!started) status = "upcoming";
+  else if (last && last.blocked) status = "blocked";
+  else if (overdue.length || quietDays > 10) status = "attention";
+  return { p, start, ms, done, overdue, next, cks, last, week, status };
+}
+function myRole(p) {
+  const id = S.me && S.me.id;
+  if (!id) return "viewer";
+  if ((p.supervisorIds || []).includes(id)) return "supervisor";
+  if ((p.studentIds || []).includes(id)) return "student";
+  return S.isSup ? "supervisor" : "viewer";
+}
+
+/* ------------------------------------------------------------------ views: supervise */
+function viewSupervise() {
+  const body = h("div", { class: "col" });
+  const roleNote = h("p", { class: "muted", style: "font-size:13px;margin:0" });
+  const segBtn = (v, l) => h("button", { type: "button", "aria-pressed": String(S.superviseFilter === v),
+    onclick: (e) => { S.superviseFilter = v; [...e.currentTarget.parentNode.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); draw(); } }, l);
+  function draw() {
+    roleNote.textContent = !S.db ? "" : S.isSup ? "You're viewing as a supervisor (Editor). You can start projects, sign off milestones, give feedback and see assessments."
+      : S.canWrite === false ? "Your access level doesn't include project records. Ask the page owner for Contributor access." : "You're viewing as a student (Contributor). Log weekly check-ins and tick off milestones in your project.";
+    if (!S.db || !S.me || !S.me.id) {
+      body.replaceChildren(h("div", { class: "panel empty" }, h("h3", { style: "font-size:16px" }, "Shared projects aren't available in this view"),
+        h("p", { class: "muted", style: "margin:0" }, "Sign in to claude.ai and open this page from a link shared with you. The library and method pages still work.")));
+      return;
+    }
+    const ids = Object.keys(S.projects).filter(pid => {
+      const p = S.projects[pid];
+      if (S.superviseFilter === "mine") return [...(p.studentIds || []), ...(p.supervisorIds || [])].includes(S.me.id);
+      if (S.superviseFilter === "active") return p.status !== "completed";
+      return true;
+    });
+    const infos = ids.map(projectInfo).map((x, i) => ({ ...x, pid: ids[i] }))
+      .sort((a, b) => ({ blocked: 0, attention: 1, ok: 2, upcoming: 3, paused: 4, completed: 5 })[a.status] - ({ blocked: 0, attention: 1, ok: 2, upcoming: 3, paused: 4, completed: 5 })[b.status]);
+    const all = Object.keys(S.projects).map(pid => ({ ...projectInfo(pid), pid }));
+    const active = all.filter(x => !["completed", "paused"].includes(x.status));
+    const weekAgo = Date.now() - 7 * DAY;
+    const recent = Object.values(S.checkins).filter(c => new Date(c.createdAt).getTime() > weekAgo).length;
+    const summary = h("div", { class: "summary" },
+      h("div", null, h("b", null, String(active.length)), "active projects"),
+      h("div", null, h("b", null, String(active.filter(x => x.status === "attention" || x.status === "blocked").length)), "need attention"),
+      h("div", null, h("b", null, String(recent)), "check-ins in the last 7 days"),
+      h("div", null, h("b", null, String(active.reduce((n, x) => n + x.overdue.length, 0))), "milestones overdue"));
+    if (!S.loaded && !Object.keys(S.projects).length) {
+      body.replaceChildren(summary, h("div", { class: "panel" }, h("p", { class: "muted", style: "margin:0" }, S.loadNote || "Loading projects…")));
+      return;
+    }
+    if (!infos.length) {
+      body.replaceChildren(summary, h("div", { class: "panel empty" },
+        h("h3", { style: "font-size:16px" }, S.superviseFilter === "mine" ? "No projects of yours yet" : "No projects yet"),
+        h("p", { class: "muted", style: "margin:0;max-width:60ch" }, S.isSup ? "Open the library, choose a project and select Start this project. You'll add students and co-supervisors there."
+          : "When a supervisor starts a project with you as the student, it appears here."),
+        S.isSup ? h("a", { class: "btn primary", href: "#library" }, "Open the library") : null,
+        S.superviseFilter === "mine" && Object.keys(S.projects).length ? h("button", { class: "btn", type: "button", onclick: () => { S.superviseFilter = "all"; render(); } }, "Show all projects") : null));
+      return;
+    }
+    const rows = infos.map(x => h("tr", { class: "click", tabindex: "0", onclick: () => { location.hash = "p-" + x.pid; },
+        onkeydown: (e) => { if (e.key === "Enter") location.hash = "p-" + x.pid; } },
+      h("td", null, h("div", { class: "people" }, (x.p.studentIds || []).map(who))),
+      h("td", { style: "min-width:220px" }, h("div", { style: "font-weight:500" }, x.p.title), h("div", { class: "muted", style: "font-size:12.5px" }, (x.p.level === "MSc" ? "Master's" : "Undergraduate") + (x.week ? " · week " + x.week : ""))),
+      h("td", null, h("div", { class: "actions", style: "gap:8px;flex-wrap:nowrap" }, h("div", { class: "bar" }, h("i", { style: "width:" + Math.round(100 * x.done / Math.max(1, x.ms.length)) + "%" })),
+        h("span", { class: "mono", style: "font-size:12.5px" }, x.done + "/" + x.ms.length))),
+      h("td", null, x.next ? h("div", null, x.next.title, h("div", { class: x.overdue.length ? "state bad" : "muted", style: "font-size:12.5px" },
+        x.overdue.length ? [icon("alert", 12), " " + x.overdue.length + " overdue"] : "due " + fmtDate(dueOf(x.start, x.next.week)))) : h("span", { class: "muted" }, "All done")),
+      h("td", { class: "muted", style: "white-space:nowrap" }, x.last ? relDays(x.last.createdAt) : "none yet"),
+      h("td", null, stateLabel(x.status))));
+    body.replaceChildren(summary, S.loadNote ? h("div", { class: "notice" }, icon("alert"), S.loadNote) : null,
+      h("div", { class: "tablewrap" }, h("table", null,
+        h("thead", null, h("tr", null, ["Student", "Project", "Progress", "Next milestone", "Last check-in", "Status"].map(t => h("th", null, t)))),
+        h("tbody", null, rows))));
+    fillPeople(body);
+  }
+  const rail = h("aside", { class: "rail" },
+    h("div", { class: "field" }, h("span", null, "Show"), h("div", { class: "seg", role: "group" }, segBtn("mine", "Mine"), segBtn("active", "Active"), segBtn("all", "All"))),
+    roleNote,
+    h("div", { class: "field" }, h("span", null, "Status rules"), h("ul", { class: "muted", style: "font-size:13px;margin:0;padding-left:1.1rem" },
+      h("li", null, "Blocked: the latest check-in asks for help."), h("li", null, "Needs attention: a milestone is overdue, or no check-in for over 10 days."))));
+  draw();
+  S.refreshCurrent = draw;
+  return h("div", { class: "split" }, rail, h("div", { class: "canvas" }, h("h1", { style: "font-size:20px;font-weight:600" }, "Projects"), body));
+}
+
+/* ------------------------------------------------------------------ views: project workspace */
+function viewProject(pid) {
+  const root = h("div", { class: "page", style: "max-width:1320px" });
+  const head = h("div", { class: "col", style: "gap:8px" });
+  const msBox = h("div", { class: "panel" });
+  const rigBox = h("div", { class: "panel" });
+  const ckBox = h("div", { class: "panel" });
+  const fbBox = h("div", { class: "panel" });
+  const asBox = h("div", { class: "panel" });
+  const briefBox = h("details", { class: "panel" });
+  let ckForm = null, fbForm = null;
+  rigBox.addEventListener("focusout", () => setTimeout(scheduleRefresh, 0));
+  asBox.addEventListener("focusout", () => setTimeout(scheduleRefresh, 0));
+
+  function busy(box) { const a = document.activeElement; return a && box.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); }
+  function draw() {
+    const p = S.projects[pid];
+    if (!p) {
+      root.replaceChildren(h("div", { class: "panel empty" }, h("h3", { style: "font-size:16px" }, S.loaded ? "Project not found" : "Loading project…"),
+        h("p", { class: "muted", style: "margin:0" }, S.loaded ? "It may have been deleted, or you may not have access." : (S.loadNote || "")),
+        h("a", { class: "btn", href: "#supervise" }, "Back to projects")));
+      return;
+    }
+    if (!root.contains(head)) root.replaceChildren(head, h("div", { class: "ws" }, h("div", { class: "col" }, msBox, ckBox, briefBox), h("div", { class: "col" }, rigBox, fbBox, asBox)));
+    const x = { ...projectInfo(pid), pid };
+    const role = myRole(p);
+    const canStudent = (role === "student" || role === "supervisor") && S.canWrite !== false;
+    const isSup = role === "supervisor" && S.isSup;
+
+    head.replaceChildren(
+      h("a", { href: "#supervise", class: "muted", style: "font-size:13px" }, "← Projects"),
+      h("div", { class: "actions", style: "justify-content:space-between;align-items:flex-start" },
+        h("div", { class: "col", style: "gap:4px" }, h("h1", { style: "font-size:22px;font-weight:600" }, p.title),
+          h("div", { class: "brief-meta" }, [LEVEL_NAME[p.level] || p.level, (p.brief && p.brief.domains || []).join(" / "),
+            "started " + fmtDate(x.start), x.week ? "week " + x.week + " of " + (WEEKS[p.level] || "?") : null].filter(Boolean).join(" · "))),
+        stateLabel(x.status)),
+      h("div", { class: "actions", style: "gap:8px 24px" },
+        h("div", null, h("span", { class: "label" }, "Students "), h("span", { class: "people" }, (p.studentIds || []).map(who))),
+        h("div", null, h("span", { class: "label" }, "Supervisors "), h("span", { class: "people" }, (p.supervisorIds || []).map(who)))),
+      isSup ? h("div", { class: "actions" },
+        p.status !== "completed" ? h("button", { class: "btn small", type: "button", onclick: () => save(() => S.db.doc("projects/" + pid).update({ status: "completed" }), "Marked completed") }, "Mark completed") : null,
+        p.status === "active" ? h("button", { class: "btn small", type: "button", onclick: () => save(() => S.db.doc("projects/" + pid).update({ status: "paused" }), "Paused") }, "Pause")
+          : h("button", { class: "btn small", type: "button", onclick: () => save(() => S.db.doc("projects/" + pid).update({ status: "active" }), "Reactivated") }, "Set active"),
+        h("button", { class: "btn small", type: "button", onclick: () => openPeople(pid) }, "Edit people"),
+        confirmButton("Delete project", async () => { if (await save(() => S.db.doc("projects/" + pid).delete(), "Project deleted")) location.hash = "supervise"; })) : null);
+
+    // milestones
+    const so = (S.signoffs[pid] && S.signoffs[pid].m) || {};
+    msBox.replaceChildren(h("h3", null, "Milestones"), h("div", { class: "ms" }, x.ms.map((m, i) => {
+      const due = dueOf(x.start, m.week);
+      const signed = so[m.key];
+      const late = !m.done && due && due < today();
+      const stateEl = signed ? h("span", { class: "state ok" }, icon("check"), "Signed off") : m.done ? h("span", { class: "state warn" }, icon("clock"), "Awaiting sign-off")
+        : late ? h("span", { class: "state bad" }, icon("alert"), "Overdue") : h("span", { class: "muted", style: "font-size:13px" }, "Due " + fmtDate(due));
+      return h("div", { class: "ms-item" },
+        h("div", { class: "wk" }, "Wk " + m.week),
+        h("div", null, h("div", { class: "t" }, m.title), h("div", { class: "f" }, m.focus),
+          signed ? h("div", { class: "muted", style: "font-size:12.5px" }, "Signed off by ", who(signed.by), " · " + fmtDate(new Date(signed.at))) : null),
+        h("div", { class: "ms-ctl" }, stateEl,
+          canStudent && !signed ? h("label", { class: "checks", style: "font-size:13px" }, h("span", { style: "display:flex;gap:6px;align-items:center" },
+            h("input", { type: "checkbox", id: "ms-" + pid + "-" + i, checked: !!m.done, onchange: async (e) => {
+              const next = x.ms.map((mm, j) => j === i ? { ...mm, done: e.target.checked, doneAt: e.target.checked ? new Date().toISOString() : null } : mm);
+              await save(() => S.db.doc("projects/" + pid).update({ milestones: next }), e.target.checked ? "Marked done" : "Marked not done");
+            } }), "Done")) : null,
+          isSup && m.done && !signed ? h("button", { class: "btn small", type: "button", onclick: () =>
+            save(() => S.db.doc("signoffs/" + pid).set({ m: { ...so, [m.key]: { by: S.me.id, at: new Date().toISOString() } } }), "Signed off") }, "Sign off") : null,
+          isSup && signed ? h("button", { class: "btn small", type: "button", onclick: () => {
+            const n = { ...so }; delete n[m.key]; return save(() => S.db.doc("signoffs/" + pid).set({ m: n }), "Sign-off removed"); } }, "Undo sign-off") : null));
+    })));
+
+    // rigour
+    if (!busy(rigBox)) {
+      const rig = p.rigor || {};
+      rigBox.replaceChildren(h("h3", null, "Rigour checklist"), h("p", { class: "muted", style: "font-size:13px;margin:-4px 0 6px" }, "Link evidence: a notebook, commit or figure."),
+        ...RIGOR.map(r => {
+          const cur = rig[r.k] || { state: "todo", evidence: "" };
+          const ev = safeUrl(cur.evidence);
+          return h("div", { class: "rig" },
+            h("div", null, h("div", { style: "font-size:14px;font-weight:500" }, r.t),
+              ev ? h("a", { href: ev, target: "_blank", rel: "noopener", style: "font-size:12.5px;word-break:break-all" }, ev) : cur.evidence ? h("span", { class: "muted", style: "font-size:12.5px" }, cur.evidence) : null),
+            canStudent ? h("select", { id: "rg-" + pid + "-" + r.k, "aria-label": r.t, onchange: (e) => save(() => S.db.doc("projects/" + pid).update({ rigor: { [r.k]: { state: e.target.value, evidence: cur.evidence || "" } } })) },
+              RIGOR_STATES.map(([v, l]) => h("option", { value: v, selected: cur.state === v }, l)))
+              : h("span", { class: "muted", style: "font-size:13px" }, (RIGOR_STATES.find(s => s[0] === cur.state) || RIGOR_STATES[0])[1]),
+            canStudent ? h("input", { type: "url", id: "rge-" + pid + "-" + r.k, placeholder: "https:// link to evidence", value: cur.evidence || "",
+              onchange: (e) => save(() => S.db.doc("projects/" + pid).update({ rigor: { [r.k]: { state: cur.state, evidence: e.target.value.trim().slice(0, 500) } } }), "Evidence saved") }) : null);
+        }));
+    }
+
+    // check-ins
+    if (!ckForm) {
+      const did = h("textarea", { id: "ck-did-" + pid, rows: 2 }), nxt = h("textarea", { id: "ck-next-" + pid, rows: 2 }),
+        blk = h("textarea", { id: "ck-blk-" + pid, rows: 2, placeholder: "Optional" }), hrs = h("input", { type: "number", id: "ck-hrs-" + pid, min: "0", max: "80", step: "0.5" }),
+        help = h("input", { type: "checkbox", id: "ck-help-" + pid });
+      const btn = h("button", { class: "btn primary", type: "submit" }, "Log check-in");
+      ckForm = h("form", { class: "form", onsubmit: async (e) => {
+        e.preventDefault();
+        if (!did.value.trim()) { toast("Say briefly what you did this week.", "bad"); return; }
+        btn.disabled = true;
+        const ok = await save(() => S.db.collection("checkins").doc(newId("c")).set({ projectId: pid, authorId: S.me.id, createdAt: new Date().toISOString(),
+          week: projectInfo(pid).week, did: did.value.trim().slice(0, 2000), next: nxt.value.trim().slice(0, 2000), blockers: blk.value.trim().slice(0, 2000),
+          blocked: help.checked, hours: Number(hrs.value) || 0 }), "Check-in logged");
+        btn.disabled = false;
+        if (ok) { did.value = nxt.value = blk.value = hrs.value = ""; help.checked = false; }
+      } },
+        h("label", { class: "field" }, h("span", null, "What I did"), did),
+        h("label", { class: "field" }, h("span", null, "What's next"), nxt),
+        h("label", { class: "field" }, h("span", null, "Blockers"), blk),
+        h("div", { class: "grid2" }, h("label", { class: "field" }, h("span", null, "Hours this week"), hrs),
+          h("label", { class: "checks", style: "align-self:end" }, h("span", { style: "display:flex;gap:8px" }, help, "I'm stuck and need help"))),
+        h("div", { class: "actions" }, btn));
+    }
+    ckBox.replaceChildren(h("h3", null, "Weekly check-ins"), role === "student" && S.canWrite !== false ? ckForm : null,
+      h("div", { class: "log", style: "margin-top:8px" }, x.cks.length ? x.cks.slice(0, 30).map(([cid, c]) => h("div", { class: "log-item" },
+        h("div", { class: "log-head" }, who(c.authorId), h("span", { class: "mono" }, (c.week ? "Week " + c.week + " · " : "") + fmtDate(new Date(c.createdAt))),
+          c.hours ? h("span", { class: "mono" }, c.hours + " h") : null, c.blocked ? h("span", { class: "state bad" }, icon("block", 12), "Asked for help") : null,
+          c.authorId === S.me.id ? confirmButtonSmall(() => save(() => S.db.doc("checkins/" + cid).delete(), "Check-in deleted")) : null),
+        h("div", null, h("b", { style: "font-weight:500" }, "Did: "), c.did),
+        c.next ? h("div", null, h("b", { style: "font-weight:500" }, "Next: "), c.next) : null,
+        c.blockers ? h("div", null, h("b", { style: "font-weight:500" }, "Blockers: "), c.blockers) : null))
+        : h("p", { class: "muted", style: "margin:0;font-size:14px" }, role === "student" ? "No check-ins yet. Log one each week." : "No check-ins yet.")));
+
+    // feedback
+    const fbs = Object.entries(S.feedback).filter(([, f]) => f.projectId === pid).sort((a, b) => String(b[1].createdAt).localeCompare(String(a[1].createdAt)));
+    if (!fbForm && isSup) {
+      const txt = h("textarea", { id: "fb-" + pid, rows: 3, placeholder: "Feedback the students will see" });
+      const btn = h("button", { class: "btn primary", type: "submit" }, "Post feedback");
+      fbForm = h("form", { class: "form", onsubmit: async (e) => {
+        e.preventDefault(); if (!txt.value.trim()) return; btn.disabled = true;
+        const ok = await save(() => S.db.collection("feedback").doc(newId("f")).set({ projectId: pid, authorId: S.me.id, text: txt.value.trim().slice(0, 4000), createdAt: new Date().toISOString() }), "Feedback posted");
+        btn.disabled = false; if (ok) txt.value = "";
+      } }, txt, h("div", { class: "actions" }, btn));
+    }
+    fbBox.replaceChildren(h("h3", null, "Supervisor feedback"), isSup ? fbForm : null,
+      h("div", { class: "log", style: "margin-top:8px" }, fbs.length ? fbs.slice(0, 30).map(([fid, f]) => h("div", { class: "log-item" },
+        h("div", { class: "log-head" }, who(f.authorId), h("span", { class: "mono" }, fmtDate(new Date(f.createdAt))),
+          isSup && f.authorId === S.me.id ? confirmButtonSmall(() => save(() => S.db.doc("feedback/" + fid).delete(), "Feedback deleted")) : null),
+        h("div", { style: "white-space:pre-wrap" }, f.text))) : h("p", { class: "muted", style: "margin:0;font-size:14px" }, "No feedback yet.")));
+
+    // assessment (supervisors only; the store hides it from everyone below Editor)
+    if (isSup) {
+      if (!busy(asBox)) {
+        const a = S.assessments[pid] || { scores: {}, notes: "" };
+        const sel = RUBRIC.map((c, i) => h("select", { id: "as-" + pid + "-" + i, "aria-label": c }, RUBRIC_SCALE.map((l, v) => h("option", { value: String(v), selected: (a.scores || {})[c] === v }, l || "Not scored"))));
+        const notes = h("textarea", { id: "as-notes-" + pid, rows: 3, value: a.notes || "" });
+        const btn = h("button", { class: "btn primary", type: "submit" }, "Save assessment");
+        asBox.replaceChildren(h("h3", null, "Assessment"),
+          h("p", { class: "muted", style: "font-size:13px;margin:-4px 0 8px" }, "Visible to supervisors only. Formative: use your institution's marking scheme for grades."),
+          h("form", { class: "form", onsubmit: async (e) => {
+            e.preventDefault(); btn.disabled = true;
+            const scores = Object.fromEntries(RUBRIC.map((c, i) => [c, Number(sel[i].value)]).filter(([, v]) => v > 0));
+            await save(() => S.db.doc("assessments/" + pid).set({ scores, notes: notes.value.trim().slice(0, 4000), by: S.me.id, updatedAt: new Date().toISOString() }), "Assessment saved");
+            btn.disabled = false;
+          } }, h("div", { class: "rub" }, RUBRIC.map((c, i) => [h("span", { style: "font-size:14px" }, c), sel[i]])),
+            h("label", { class: "field" }, h("span", null, "Notes"), notes),
+            a.updatedAt ? h("div", { class: "muted", style: "font-size:12.5px" }, "Last saved ", fmtDate(new Date(a.updatedAt)), " by ", who(a.by)) : null,
+            h("div", { class: "actions" }, btn)));
+      }
+      asBox.hidden = false;
+    } else asBox.hidden = true;
+
+    // brief
+    if (!briefBox.childElementCount) {
+      briefBox.append(h("summary", { style: "cursor:pointer;font-family:var(--font-display);font-weight:600" }, "Project brief"),
+        h("div", { style: "margin-top:14px" }, renderBrief(p.brief || {}, { level: p.level, noLevel: true })));
+    }
+    fillPeople(root);
+  }
+  draw();
+  S.refreshCurrent = draw;
+  return root;
+}
+function confirmButtonSmall(action) {
+  const b = h("button", { class: "btn small danger", type: "button", style: "margin-left:auto" }, "Delete");
+  let armed = false, t = 0;
+  b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!armed) { armed = true; b.textContent = "Confirm delete"; t = setTimeout(() => { armed = false; b.textContent = "Delete"; }, 4000); return; }
+    clearTimeout(t); b.disabled = true; await action();
+  });
+  return b;
+}
+function openPeople(pid) {
+  const p = S.projects[pid]; if (!p) return;
+  const studs = peoplePicker(p.studentIds || [], "pe-stud"), sups = peoplePicker(p.supervisorIds || [], "pe-sup");
+  const close = () => ov.remove();
+  const go = h("button", { class: "btn primary", type: "button", onclick: async () => {
+    if (!studs.get().length) { toast("Keep at least one student on the project.", "bad"); return; }
+    go.disabled = true;
+    if (await save(() => S.db.doc("projects/" + pid).update({ studentIds: studs.get(), supervisorIds: sups.get() }), "People updated")) close();
+    go.disabled = false;
+  } }, "Save");
+  const ov = h("div", { class: "overlay", onclick: (e) => { if (e.target === ov) close(); } },
+    h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "Edit people" }, h("h2", { style: "font-size:18px" }, "Edit people"),
+      h("div", { class: "field" }, h("span", null, "Students"), studs.el), h("div", { class: "field" }, h("span", null, "Supervisors"), sups.el),
+      h("p", { class: "muted", style: "font-size:13px;margin:0" }, "Adding someone here doesn't give them access. Share the page with them too: students as Contributor, supervisors as Editor."),
+      h("div", { class: "actions" }, go, h("button", { class: "btn", type: "button", onclick: close }, "Cancel"))));
+  document.body.append(ov);
+}
+
+/* ------------------------------------------------------------------ views: method */
+function viewMethod() {
+  S.refreshCurrent = null;
+  return h("div", { class: "page" },
+    h("div", { class: "col", style: "gap:8px" }, h("div", { class: "label" }, "Method"), h("h1", { style: "font-size:26px;font-weight:600" }, "How these projects are built"),
+      h("p", { class: "muted" }, "The library comes out of a working research process: physiology problems attacked with tools from other fields, tested on open data, and checked hard before anything is believed. Every brief, including drafts from Claude, follows the same six steps.")),
+    h("ol", { class: "steps" },
+      h("li", null, h("b", null, "Start from an open problem with real consequences. "), "Labour onset, post-exertional malaise and relapse in depression are all unresolved and matter clinically."),
+      h("li", null, h("b", null, "Borrow a tool from another field. "), "Early-warning signals from ecology, distributed-lag models from environmental epidemiology, surrogate data from physics."),
+      h("li", null, h("b", null, "Predict a shape, and say what would prove it wrong. "), "Competing theories often differ in the timing or form of an effect, not just its size."),
+      h("li", null, h("b", null, "Use open data first, with the plan written before the main analysis. "), "Students learn on public datasets with stable links and licences."),
+      h("li", null, h("b", null, "Prove the method works. "), "A positive control (simulation with a known answer) and a negative control (a test that should find nothing) come before the main result."),
+      h("li", null, h("b", null, "Report what you find. "), "Effect sizes with confidence intervals, and null results reported in full.")),
+    h("section", { class: "col", style: "gap:8px" }, h("h2", { style: "font-size:18px" }, "Lessons from the pilot work"),
+      h("ul", null,
+        h("li", null, "An apparent early-warning signal in uterine recordings was mostly the mother's ECG leaking into the frequency band. Check signals for contamination first."),
+        h("li", null, "In training data, coaches lightening sessions for tired players hid about 40% of the real effect. Name the feedback loops in your data."),
+        h("li", null, "Heart rate per watt went up, not down, after hard training. Heart-rate measures are not simple fatigue markers."),
+        h("li", null, "An 11-parameter model fitted perfectly yet its parameters were meaningless. Test whether a model's parameters can be recovered before interpreting them."),
+        h("li", null, "A common early-warning protocol missed real slowing and raised false alarms. Run the method on a model where you know the answer."))),
+    h("section", { class: "col", style: "gap:8px" }, h("h2", { style: "font-size:18px" }, "Guardrails for cross-domain work"),
+      h("ul", null,
+        h("li", null, "Only correlate signals measured in the same people at the same time. Datasets from different cohorts can sit side by side but cannot be correlated."),
+        h("li", null, "Check every dataset link and licence. Never use invented or synthetic data without labelling it as such."),
+        h("li", null, "Drafts from Claude are starting points. A supervisor checks the question, data and methods before a student begins."))),
+    h("section", { class: "col", style: "gap:8px" }, h("h2", { style: "font-size:18px" }, "Setting this up for your group"),
+      h("ul", null,
+        h("li", null, "Share this page with co-supervisors as Editor and with students as Contributor. Viewers can read but not change anything."),
+        h("li", null, "Supervisors start projects from the library, sign off milestones, post feedback and keep formative assessments. Only Editors can see assessments."),
+        h("li", null, "Students log a weekly check-in, tick off milestones and link evidence for each rigour item."),
+        h("li", null, "Everyone who can open the page can see every project on it. If that matters, use a separate copy per cohort or supervisor group."),
+        h("li", null, "Keep sensitive personal information out of check-ins and feedback, and follow your institution's policy on student records."),
+        h("li", null, "Copy as SynapseAtlas JSON exports a brief in a simple schema (synapseatlas.student-project/0.1) for import into the main platform."))));
+}
+
+/* ------------------------------------------------------------------ routing and boot */
+function parseRoute() {
+  const raw = location.hash.slice(1);
+  if (/^p-[A-Za-z0-9]+$/.test(raw)) return { view: "project", id: raw.slice(2) };
+  if (["library", "draft", "supervise", "method"].includes(raw)) return { view: raw };
+  return { view: "library" };
+}
+function render() {
+  S.route = parseRoute();
+  const v = S.route.view;
+  document.querySelectorAll(".nav a").forEach(a => a.setAttribute("aria-current", a.dataset.route === v || (v === "project" && a.dataset.route === "supervise") ? "page" : "false"));
+  const app = document.getElementById("app");
+  const el = v === "draft" ? viewDraft() : v === "supervise" ? viewSupervise() : v === "method" ? viewMethod() : v === "project" ? viewProject(S.route.id) : viewLibrary();
+  app.replaceChildren(el);
+  updateTopAction();
+}
+function updateTopAction() {
+  const a = document.getElementById("topAction");
+  if (S.isSup) { a.textContent = "Draft a project"; a.setAttribute("href", "#draft"); return; }
+  if (S.me && S.me.id) {
+    const mine = Object.keys(S.projects).find(pid => (S.projects[pid].studentIds || []).includes(S.me.id));
+    if (mine) { a.textContent = "My project"; a.setAttribute("href", "#p-" + mine); return; }
+  }
+  a.textContent = "How it works"; a.setAttribute("href", "#method");
+}
+let pending = 0;
+function scheduleRefresh() {
+  if (pending) return;
+  pending = requestAnimationFrame(() => { pending = 0; if (S.refreshCurrent) S.refreshCurrent(); updateTopAction(); });
+}
+function subscribeAll() {
+  const colls = [["projects", "projects"], ["checkins", "checkins"], ["feedback", "feedback"], ["signoffs", "signoffs"], ["templates", "templates"]];
+  if (S.isSup) colls.push(["assessments", "assessments"]);
+  const confirmed = new Set();
+  const timer = setTimeout(() => { if (!S.loaded) { S.loadNote = "Can't reach the shared project store yet. Changes will appear when it reconnects."; scheduleRefresh(); } }, 10000);
+  for (const [path, key] of colls) {
+    S.db.collection(path).onSnapshot(snap => {
+      const m = {}; snap.docs.forEach(d => { if (d.exists) m[d.id] = d.data(); });
+      S[key] = m;
+      if (!snap.metadata.fromCache) { confirmed.add(path); if (confirmed.size === colls.length && !S.loaded) { S.loaded = true; S.loadNote = ""; clearTimeout(timer); } }
+      scheduleRefresh();
+    }, err => {
+      clearTimeout(timer); S.loaded = true;
+      S.loadNote = err && err.code === "revoked" ? "Your access to this page changed." : "Lost the connection to the shared project store. Reload the page to reconnect.";
+      scheduleRefresh();
+    });
+  }
+}
+async function boot() {
+  window.addEventListener("hashchange", render);
+  render();
+  const C = window.claude;
+  if (!C || typeof C.use !== "function") { S.loaded = true; scheduleRefresh(); return; }
+  const [db, user, sample, downloads] = await Promise.all(["db", "user", "sample", "downloads"].map(n => C.use(n).catch(() => null)));
+  S.user = user; S.sample = sample; S.downloads = downloads;
+  if (user) {
+    S.me = await user.me();
+    S.isSup = !!S.me.canEdit;
+    S.canWrite = await user.can("data.write");
+  }
+  S.db = db && S.me && S.me.id ? db : null;
+  if (S.db) subscribeAll(); else S.loaded = true;
+  render();
+}
+boot();
+</script>

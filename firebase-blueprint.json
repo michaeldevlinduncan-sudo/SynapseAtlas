@@ -1,0 +1,932 @@
+{
+  "entities": {
+    "Dataset": {
+      "title": "Dataset",
+      "description": "A standardized scientific research dataset persisted in Cloud Firestore with cryptographic integrity and privacy compliance metadata.",
+      "type": "object",
+      "properties": {
+        "accession": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Persistent repository accession identifier (e.g., SATL-NEURO-0142)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 180
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "primaryDomain": {
+          "type": "string",
+          "enum": [
+            "Physiology",
+            "Neuroscience",
+            "Cardiopulmonary & Autonomic",
+            "Biomechanics & Motor Control",
+            "Genomics & Molecular Biology",
+            "Cognitive & Computational Psychiatry",
+            "Endocrinology & Metabolic"
+          ]
+        },
+        "linkedDomains": {
+          "type": "array",
+          "description": "Up to 6 adjacent domains linked for interdisciplinary cross-analysis."
+        },
+        "format": {
+          "type": "string",
+          "enum": ["BIDS", "NWB", "EDF+", "WFDB", "C3D", "CSV-FAIR"]
+        },
+        "modality": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "samplingRateHz": {
+          "type": "number"
+        },
+        "subjectCount": {
+          "type": "number"
+        },
+        "license": {
+          "type": "string",
+          "enum": ["CC0-1.0", "CC-BY-4.0", "ODC-BY", "MIT-Data"]
+        },
+        "complianceStandard": {
+          "type": "string",
+          "enum": ["HIPAA Safe Harbor", "GDPR Pseudonymized", "Dual HIPAA/GDPR"]
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "encryptedEnvelope": {
+          "type": "boolean"
+        },
+        "cipherPayload": {
+          "type": "string",
+          "maxLength": 16000
+        },
+        "institution": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "restricted"]
+        },
+        "isCurated": {
+          "type": "boolean"
+        },
+        "sampleSeries": {
+          "type": "array",
+          "description": "Compact normalized 48-point summary signal array for real-time cross-domain plotting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "accession",
+        "title",
+        "summary",
+        "primaryDomain",
+        "linkedDomains",
+        "format",
+        "modality",
+        "unit",
+        "samplingRateHz",
+        "subjectCount",
+        "license",
+        "complianceStandard",
+        "sha256",
+        "encryptedEnvelope",
+        "institution",
+        "authorName",
+        "ownerId",
+        "visibility",
+        "isCurated",
+        "sampleSeries",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Annotation": {
+      "title": "Annotation",
+      "description": "A real-time collaborative annotation pinned to a dataset signal timepoint.",
+      "type": "object",
+      "properties": {
+        "datasetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Observation", "Artifact Flag", "Cross-Domain Link", "Protocol Note"]
+        },
+        "timeSec": {
+          "type": "number"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "restricted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "datasetId",
+        "authorId",
+        "authorName",
+        "category",
+        "timeSec",
+        "body",
+        "visibility",
+        "createdAt"
+      ]
+    },
+    "AnnotationReply": {
+      "title": "AnnotationReply",
+      "description": "A researcher reply inside the discussion thread linked to a timestamped dataset annotation.",
+      "type": "object",
+      "properties": {
+        "datasetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "annotationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "restricted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "datasetId",
+        "annotationId",
+        "authorId",
+        "authorName",
+        "body",
+        "visibility",
+        "createdAt"
+      ]
+    },
+    "Presence": {
+      "title": "Presence",
+      "description": "Live remote researcher presence heartbeat for a dataset workspace.",
+      "type": "object",
+      "properties": {
+        "datasetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "activeView": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["datasetId", "userId", "displayName", "activeView", "visibility", "lastSeenAt"]
+    },
+    "CrossDomainStudy": {
+      "title": "CrossDomainStudy",
+      "description": "A collaborative multi-domain analysis workspace combining 2 to 4 datasets.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "hypothesis": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1500
+        },
+        "datasetIds": {
+          "type": "array",
+          "description": "2 to 4 linked dataset IDs."
+        },
+        "normalization": {
+          "type": "string",
+          "enum": ["raw", "zscore", "minmax"]
+        },
+        "smoothingWindow": {
+          "type": "number"
+        },
+        "peakCorrelation": {
+          "type": "number"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "restricted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "hypothesis",
+        "datasetIds",
+        "normalization",
+        "smoothingWindow",
+        "peakCorrelation",
+        "ownerId",
+        "ownerName",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudyComment": {
+      "title": "StudyComment",
+      "description": "A real-time discussion comment inside a cross-domain study workspace.",
+      "type": "object",
+      "properties": {
+        "studyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1200
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "restricted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["studyId", "authorId", "authorName", "body", "visibility", "createdAt"]
+    },
+    "Plugin": {
+      "title": "Plugin",
+      "description": "A sandboxed custom JavaScript signal-processing or analysis plug-in.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 600
+        },
+        "targetFormat": {
+          "type": "string",
+          "enum": ["ALL", "BIDS", "NWB", "EDF+", "WFDB", "C3D", "CSV-FAIR"]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 8000
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "private"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "targetFormat",
+        "version",
+        "code",
+        "authorId",
+        "authorName",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable privacy, security, and data integrity audit log entry.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "DATASET_PUBLISHED",
+            "PHI_SCAN_PASSED",
+            "CHECKSUM_VERIFIED",
+            "FORMAT_EXPORTED",
+            "PLUGIN_REGISTERED",
+            "DUA_SIGNED",
+            "API_KEY_ROTATED",
+            "project.created",
+            "project.deleted",
+            "project.status",
+            "milestone.signoff",
+            "milestone.signoff_removed",
+            "assessment.saved",
+            "cohort.member_added",
+            "cohort.member_removed",
+            "invite.created",
+            "agent.imported",
+            "agent.refereed",
+            "agent.promoted_study"
+          ]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 400
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["action", "targetId", "summary", "actorId", "actorName", "sha256", "createdAt"]
+    },
+    "ActivityEvent": {
+      "title": "ActivityEvent",
+      "description": "Real-time collaborative activity feed event emitted when researchers add annotations or update shared workbench parameters.",
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "annotation_added",
+            "annotation_deleted",
+            "annotation_reply_added",
+            "workbench_params_updated",
+            "study_saved",
+            "study_comment_added"
+          ]
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "datasetIds": {
+          "type": "array",
+          "description": "1 to 4 dataset IDs associated with a workbench or study activity event."
+        },
+        "timeSec": {
+          "type": "number"
+        },
+        "normalization": {
+          "type": "string",
+          "enum": ["raw", "zscore", "minmax"]
+        },
+        "smoothingWindow": {
+          "type": "number"
+        },
+        "windowStart": {
+          "type": "number"
+        },
+        "windowEnd": {
+          "type": "number"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "eventType",
+        "actorId",
+        "actorName",
+        "targetId",
+        "targetLabel",
+        "summary",
+        "visibility",
+        "createdAt"
+      ]
+    },
+    "PublicUserProfile": {
+      "title": "PublicUserProfile",
+      "description": "Non-PII public researcher profile.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "institution": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "displayName", "institution", "specialty", "updatedAt"]
+    },
+    "PrivateUserAccount": {
+      "title": "PrivateUserAccount",
+      "description": "Strictly owner-isolated PII, DUA consent record, and hashed API key metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "duaAccepted": {
+          "type": "boolean"
+        },
+        "apiKeyPrefix": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "apiKeyHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "email", "duaAccepted", "updatedAt"]
+    },
+    "ProjectBrief": {
+      "title": "ProjectBrief",
+      "description": "Curated, supervisor-authored, or LLM-drafted cross-disciplinary student research project brief.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "domains": { "type": "array" },
+        "levels": { "type": "array" },
+        "kind": { "type": "string", "enum": ["open", "sim"] },
+        "question": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "hypothesis": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "origin": { "type": "string", "enum": ["curated", "supervisor", "llm-draft"] }
+      },
+      "required": ["title", "domains", "levels", "kind", "question", "hypothesis", "origin"]
+    },
+    "Cohort": {
+      "title": "Cohort",
+      "description": "Course or lab intake grouping supervisors, students, invite codes, and student projects.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "institution": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdBy", "createdAt"]
+    },
+    "CohortMember": {
+      "title": "CohortMember",
+      "description": "Membership role (supervisor or student) inside a cohort.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["supervisor", "student"] },
+        "addedAt": { "type": "string", "format": "date-time" },
+        "inviteCode": { "type": "string" }
+      },
+      "required": ["role", "addedAt"]
+    },
+    "CohortInvite": {
+      "title": "CohortInvite",
+      "description": "Cryptographic single-role invite code with expiration timestamp.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["supervisor", "student"] },
+        "createdBy": { "type": "string" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "label": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["role", "createdBy", "expiresAt"]
+    },
+    "StudentProject": {
+      "title": "StudentProject",
+      "description": "Active student project with frozen brief, supervisor-owned milestones, and student-writable progress and rigour checklist.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "level": { "type": "string", "enum": ["UG", "MSc"] },
+        "studentUids": { "type": "array" },
+        "supervisorUids": { "type": "array" },
+        "startDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "paused", "completed", "archived"] },
+        "agentRun": { "type": "object", "description": "Optional summary metadata for an imported ra.py research agent run." }
+      },
+      "required": ["title", "level", "studentUids", "supervisorUids", "startDate", "status"]
+    },
+    "ProjectCheckIn": {
+      "title": "ProjectCheckIn",
+      "description": "Student weekly progress check-in with blocker flag.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "week": { "type": "number" },
+        "did": { "type": "string", "maxLength": 2000 },
+        "next": { "type": "string", "maxLength": 2000 },
+        "blockers": { "type": "string", "maxLength": 2000 },
+        "blocked": { "type": "boolean" },
+        "hours": { "type": "number" }
+      },
+      "required": ["authorUid", "week", "did", "next", "blockers", "blocked", "hours"]
+    },
+    "ProjectFeedback": {
+      "title": "ProjectFeedback",
+      "description": "Supervisor feedback note readable by project members.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "text": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["authorUid", "text"]
+    },
+    "MilestoneSignOff": {
+      "title": "MilestoneSignOff",
+      "description": "Supervisor sign-off record keyed by milestone key.",
+      "type": "object",
+      "properties": {
+        "byUid": { "type": "string" },
+        "at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["byUid", "at"]
+    },
+    "PrivateAssessment": {
+      "title": "PrivateAssessment",
+      "description": "Supervisor-only formative rubric assessment strictly hidden from students.",
+      "type": "object",
+      "properties": {
+        "scores": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "byUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["scores", "notes", "byUid", "updatedAt"]
+    },
+    "AgentRunBundle": {
+      "title": "AgentRunBundle",
+      "description": "Imported ra.py research agent run artifacts (ledger, locked plan, report, results JSON, scripts, and cross-model referee audit).",
+      "type": "object",
+      "properties": {
+        "runId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "templateId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "agentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "agentModel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "created": { "type": "string", "maxLength": 64 },
+        "bundleFormat": { "type": "string", "enum": ["zip", "folder", "json"] },
+        "planSha256": { "type": "string", "maxLength": 64 },
+        "planLockedMd": { "type": "string", "maxLength": 60000 },
+        "reportMd": { "type": "string", "maxLength": 80000 },
+        "runlogMd": { "type": "string", "maxLength": 40000 },
+        "deviationsMd": { "type": "string", "maxLength": 20000 },
+        "noveltyMd": { "type": "string", "maxLength": 30000 },
+        "qualityMd": { "type": "string", "maxLength": 30000 },
+        "importedRefereeMd": { "type": "string", "maxLength": 60000 },
+        "ledgerEvents": { "type": "array" },
+        "resultsFiles": { "type": "array" },
+        "codeFiles": { "type": "array" },
+        "figureNames": { "type": "array" },
+        "deterministicChecks": { "type": "object" },
+        "hashVerification": { "type": "object" },
+        "refereeReviews": { "type": "array" },
+        "refereeAudit": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "runId",
+        "templateId",
+        "agentName",
+        "agentModel",
+        "created",
+        "planLockedMd",
+        "reportMd",
+        "runlogMd",
+        "deviationsMd",
+        "noveltyMd",
+        "qualityMd",
+        "importedRefereeMd",
+        "ledgerEvents",
+        "resultsFiles",
+        "codeFiles",
+        "figureNames",
+        "deterministicChecks",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/datasets/{datasetId}": {
+      "schema": { "$ref": "#/entities/Dataset" },
+      "description": "Standardized scientific research datasets across seven biological domains."
+    },
+    "/datasets/{datasetId}/annotations/{annotationId}": {
+      "schema": { "$ref": "#/entities/Annotation" },
+      "description": "Real-time collaborative annotations pinned to dataset timepoints."
+    },
+    "/datasets/{datasetId}/annotations/{annotationId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/AnnotationReply" },
+      "description": "Individual user discussion thread replies linked to a timestamped dataset annotation."
+    },
+    "/datasets/{datasetId}/presence/{userId}": {
+      "schema": { "$ref": "#/entities/Presence" },
+      "description": "Live collaborator presence documents scoped to a dataset."
+    },
+    "/studies/{studyId}": {
+      "schema": { "$ref": "#/entities/CrossDomainStudy" },
+      "description": "Saved multi-domain integration studies."
+    },
+    "/studies/{studyId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/StudyComment" },
+      "description": "Real-time collaborative discussion threads on cross-domain studies."
+    },
+    "/plugins/{pluginId}": {
+      "schema": { "$ref": "#/entities/Plugin" },
+      "description": "Custom JavaScript signal-processing plug-ins authored by researchers."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only activity, privacy, and integrity audit log."
+    },
+    "/activityEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/ActivityEvent" },
+      "description": "Real-time collaborative activity stream for annotations, workbench calibration changes, and shared studies."
+    },
+    "/users/{userId}/public/profile": {
+      "schema": { "$ref": "#/entities/PublicUserProfile" },
+      "description": "Public researcher profile with zero PII."
+    },
+    "/users/{userId}/private/account": {
+      "schema": { "$ref": "#/entities/PrivateUserAccount" },
+      "description": "Owner-isolated PII, DUA status, and API token hash."
+    },
+    "/users/{userId}/cohortRefs/{cohortId}": {
+      "schema": { "$ref": "#/entities/CohortMember" },
+      "description": "Owner-isolated cohort membership index."
+    },
+    "/projectTemplates/{tid}": {
+      "schema": { "$ref": "#/entities/ProjectBrief" },
+      "description": "Public read-only curated student project templates seeded by repository admins."
+    },
+    "/cohorts/{cid}": {
+      "schema": { "$ref": "#/entities/Cohort" },
+      "description": "Research cohorts grouping students and supervisors."
+    },
+    "/cohorts/{cid}/members/{mid}": {
+      "schema": { "$ref": "#/entities/CohortMember" },
+      "description": "Cohort membership roles validated via creator check or cryptographic invite codes."
+    },
+    "/cohorts/{cid}/invites/{code}": {
+      "schema": { "$ref": "#/entities/CohortInvite" },
+      "description": "Supervisor-managed cryptographic invite codes (>=12 chars)."
+    },
+    "/cohorts/{cid}/templates/{tid}": {
+      "schema": { "$ref": "#/entities/ProjectBrief" },
+      "description": "Supervisor-saved and LLM-drafted briefs scoped to a cohort."
+    },
+    "/cohorts/{cid}/projects/{pid}": {
+      "schema": { "$ref": "#/entities/StudentProject" },
+      "description": "Student project workspaces with split supervisor milestones and student progress/rigour."
+    },
+    "/cohorts/{cid}/projects/{pid}/checkins/{ck}": {
+      "schema": { "$ref": "#/entities/ProjectCheckIn" },
+      "description": "Weekly student check-ins."
+    },
+    "/cohorts/{cid}/projects/{pid}/feedback/{fb}": {
+      "schema": { "$ref": "#/entities/ProjectFeedback" },
+      "description": "Supervisor feedback notes."
+    },
+    "/cohorts/{cid}/projects/{pid}/signoffs/{mkey}": {
+      "schema": { "$ref": "#/entities/MilestoneSignOff" },
+      "description": "Supervisor milestone sign-offs."
+    },
+    "/cohorts/{cid}/projects/{pid}/private/{doc}": {
+      "schema": { "$ref": "#/entities/PrivateAssessment" },
+      "description": "Supervisor-only private formative assessment strictly hidden from students."
+    },
+    "/cohorts/{cid}/projects/{pid}/agentBundle/{docId}": {
+      "schema": { "$ref": "#/entities/AgentRunBundle" },
+      "description": "Imported ra.py research agent run bundle and cross-model referee audit."
+    }
+  }
+}

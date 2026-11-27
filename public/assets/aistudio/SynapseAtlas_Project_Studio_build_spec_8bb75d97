@@ -1,0 +1,430 @@
+﻿SynapseAtlas Project Studio: build spec
+Nov 26, 2026 · @Michael
+What the module does
+Project Studio lets SynapseAtlas supervisors generate cross-disciplinary research projects for undergraduate and master's students, then supervise their progress in one place. This spec is for neon (the Google AI Studio build). The working prototype is at Atlas Project Studio (private to its owner); its source and the seed content travel with this doc as reference-implementation.html and project-studio-content.json.
+* Library: 12 curated, ready-to-run projects across all seven domains, each on a real, link-checked open dataset or a simulation.
+* Draft: an LLM drafts new briefs in the same structure, limited to verified datasets; a supervisor reviews every draft before use.
+* Cohorts: supervisors group students (a course or lab intake) and invite people with a code.
+* Project workspace: students log weekly check-ins, mark milestones done and link evidence for a rigour checklist; supervisors sign off milestones, give feedback and keep a formative assessment students cannot see.
+* Board: each cohort's projects with progress and a status flag (on track, needs attention, blocked).
+* Export: a brief as Markdown or as synapseatlas.student-project/0.1 JSON.
+Every brief, curated or drafted, follows the same six steps:
+1. Start from an open problem with real consequences.
+2. Borrow a specific tool from another field.
+3. Predict the shape or direction of an effect, and state what result would prove it wrong.
+4. Use open data or simulation, with the analysis plan written first.
+5. Run a negative control and a positive control before the main result.
+6. Report effect sizes with confidence intervals, including null results.
+Placement in SynapseAtlas
+Add Student Projects as a tab inside Collaborate, so the strict five-link top bar stays as it is.
+Route
+	View
+	Who
+	/collaborate/projects
+	Landing: your cohorts, plus the library
+	Everyone (cohorts when signed in)
+	/collaborate/projects/library
+	Library
+	Everyone, no sign-in needed
+	/collaborate/projects/draft
+	Draft with the LLM
+	Supervisors
+	/collaborate/projects/method
+	Method and guardrails
+	Everyone
+	/collaborate/projects/c/:cohortId
+	Cohort board
+	Cohort members
+	/collaborate/projects/c/:cohortId/members
+	Members and invite codes
+	Supervisors
+	/collaborate/projects/c/:cohortId/p/:projectId
+	Project workspace
+	Supervisors and the project's students
+	Use the existing SynapseAtlas tokens and rules: metadata as unboxed text separated by ·, status always icon + text + hue, no pill badges, no nested cards. The reference implementation already follows them; copy its layout.
+Seed content: load it, never regenerate it
+Seed the library from project-studio-content.json exactly as given. Its datasets were link-checked on 26 Nov 2026, and its lessons come from real pilot analyses.
+Key
+	Contents
+	domains
+	The 7 SynapseAtlas domains
+	levels
+	UG = 10 weeks, MSc = 44 weeks
+	milestones
+	10-step skeleton with weekUG, weekMSc and a default description
+	rigour
+	8 checklist items
+	rigourStates
+	todo, doing, done, na
+	rubric
+	7 criteria, scale 1–5
+	templates
+	12 curated briefs (schema in the data model section)
+	* Write templates to /projectTemplates/{id} with origin: "curated".
+* Do not paraphrase, extend or invent templates, datasets, URLs, accession numbers or lessons.
+* If a link later fails a check, set that dataset's verified: false. Never replace it with a guessed URL.
+Data model
+Every record sits under a cohort, so students see only their own projects. The assessment lives in a private subcollection that only supervisors can read.
+ Firestore paths · 2 root collections, 8 nested 
+
+Firestore paths · 2 root collections, 8 nested
+The highlighted box is the only collection hidden from a project's students; everything else under a project is readable by them and by the cohort's supervisors.
+Types
+type Level = "UG" | "MSc";
+type MilestoneKey = "question" | "data" | "plan" | "baseline" | "neg" | "sim" | "main" | "robust" | "draft" | "final";
+type RigourKey = "plan" | "quality" | "neg" | "pos" | "confound" | "effect" | "ident" | "null";
+
+interface DatasetRef {
+ name: string;
+ url: string | null;          // https only
+ access: string;              // e.g. "Open, PhysioNet", "Open, CC BY 4.0"
+ verified: boolean;           // true only if the URL is curated or matches a verified Catalog entry
+ catalogId?: string;          // set when the URL or DOI matches a SynapseAtlas Catalog dataset
+}
+
+interface Brief {
+ id?: string;
+ title: string;
+ domains: string[];           // subset of content.domains
+ levels: Level[];
+ difficulty?: "Introductory" | "Intermediate" | "Advanced";
+ skills: string[];
+ kind: "open" | "sim";
+ question: string;
+ why: string;
+ borrowed: string;            // idea borrowed from another field
+ hypothesis: string;
+ falsify: string;             // what result would prove it wrong
+ data: DatasetRef[];
+ methods: string[];
+ focus: Partial<Record<MilestoneKey, string>>;
+ risks: string[];
+ stretch?: string;
+ lesson?: string;
+ provenance?: string;
+ origin: "curated" | "supervisor" | "llm-draft";
+ reviewedBy?: string;         // uid; required before an llm-draft can be assigned
+ reviewedAt?: Timestamp;
+}
+
+interface Cohort  { name: string; institution?: string; createdBy: string; createdAt: Timestamp; archivedAt?: Timestamp; }
+interface Member  { role: "supervisor" | "student"; addedAt: Timestamp; inviteCode?: string; }
+interface Invite  { role: "supervisor" | "student"; createdBy: string; expiresAt: Timestamp; label?: string; }
+
+interface Project {
+ title: string;
+ level: Level;
+ templateId: string | null;
+ brief: Brief;                                    // frozen copy at creation
+ studentUids: string[];
+ supervisorUids: string[];
+ startDate: string;                               // "YYYY-MM-DD", local date
+ status: "active" | "paused" | "completed" | "archived";
+ milestones: { key: MilestoneKey; title: string; week: number; focus: string }[];        // supervisor-owned
+ progress: Partial<Record<MilestoneKey, { done: boolean; doneAt: Timestamp | null }>>;   // student-writable
+ rigour: Record<RigourKey, { state: "todo" | "doing" | "done" | "na"; evidence: string }>; // student-writable
+ createdBy: string; createdAt: Timestamp; updatedAt: Timestamp;
+}
+
+interface CheckIn    { authorUid: string; createdAt: Timestamp; week: number; did: string; next: string; blockers: string; blocked: boolean; hours: number; }
+interface Feedback   { authorUid: string; createdAt: Timestamp; text: string; milestoneKey?: MilestoneKey; }
+interface SignOff    { byUid: string; at: Timestamp; }   // document id = milestone key
+interface Assessment { scores: Record<string, 1 | 2 | 3 | 4 | 5>; notes: string; byUid: string; updatedAt: Timestamp; }
+Milestone definitions and progress are separate because Firestore rules can't loop over arrays; the split lets the rules confine students to progress and rigour. Store uids only, never names or emails, and resolve display names from /users/{uid}/public/profile when rendering.
+Derived values (computed, never stored)
+* Current week: floor((today − startDate) / 7 days) + 1, or 0 before the start.
+* Milestone due date: startDate + (week × 7 − 1) days.
+* Status, first match wins:
+   1. status is completed → Completed
+   2. status is paused → Paused
+   3. Today is before startDate → Not started
+   4. The latest check-in has blocked true → Blocked
+   5. A milestone not done is past its due date, or more than 10 days have passed since the last check-in (or since the start, if none) → Needs attention
+   6. Otherwise → On track
+* Board sort order: Blocked, Needs attention, On track, Not started, Paused, Completed.
+Security rules
+Roles live in /cohorts/{cid}/members/{uid}, not custom claims, because starter-tier projects can't use the Admin SDK. Treat these rules as a draft: they have not been run yet, and passing the access tests is the first build phase.
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+   function signedIn() { return request.auth != null; }
+   function me() { return request.auth.uid; }
+   function cohortPath(cid) { return /databases/$(database)/documents/cohorts/$(cid); }
+   function memberDoc(cid) { return get(/databases/$(database)/documents/cohorts/$(cid)/members/$(me())); }
+   function isMember(cid) { return signedIn() && exists(/databases/$(database)/documents/cohorts/$(cid)/members/$(me())); }
+   function isSupervisor(cid) { return isMember(cid) && memberDoc(cid).data.role == 'supervisor'; }
+   function projectDoc(cid, pid) { return get(/databases/$(database)/documents/cohorts/$(cid)/projects/$(pid)); }
+   function isProjectStudent(cid, pid) { return signedIn() && me() in projectDoc(cid, pid).data.studentUids; }
+   function canSeeProject(cid, pid) { return isSupervisor(cid) || isProjectStudent(cid, pid); }
+   function shortText(v, n) { return v is string && v.size() <= n; }
+
+   match /projectTemplates/{tid} {
+     allow read: if true;
+     allow write: if false;                 // seeded by repository admins only
+   }
+
+   match /cohorts/{cid} {
+     allow read: if isMember(cid);
+     allow create: if signedIn() && request.resource.data.createdBy == me();
+     allow update: if isSupervisor(cid);
+     allow delete: if false;                // archive instead
+
+     match /members/{mid} {
+       allow read: if isMember(cid);
+       allow create: if signedIn() && mid == me() && (
+         (get(cohortPath(cid)).data.createdBy == me() && request.resource.data.role == 'supervisor')
+         || (request.resource.data.inviteCode is string
+             && exists(/databases/$(database)/documents/cohorts/$(cid)/invites/$(request.resource.data.inviteCode))
+             && get(/databases/$(database)/documents/cohorts/$(cid)/invites/$(request.resource.data.inviteCode)).data.role == request.resource.data.role
+             && get(/databases/$(database)/documents/cohorts/$(cid)/invites/$(request.resource.data.inviteCode)).data.expiresAt > request.time));
+       allow update: if isSupervisor(cid);
+       allow delete: if isSupervisor(cid) || mid == me();
+     }
+
+     match /invites/{code} {
+       allow get: if signedIn();            // possessing the code is the credential
+       allow list, write: if isSupervisor(cid);
+     }
+
+     match /templates/{tid} {
+       allow read: if isMember(cid);
+       allow write: if isSupervisor(cid);
+     }
+
+     match /projects/{pid} {
+       allow read: if canSeeProject(cid, pid);
+       allow create, delete: if isSupervisor(cid);
+       allow update: if isSupervisor(cid)
+         || (isProjectStudent(cid, pid)
+             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['progress', 'rigour', 'updatedAt']));
+
+       match /checkins/{ck} {
+         allow read: if canSeeProject(cid, pid);
+         allow create: if isProjectStudent(cid, pid)
+           && request.resource.data.authorUid == me()
+           && shortText(request.resource.data.did, 2000)
+           && shortText(request.resource.data.next, 2000)
+           && shortText(request.resource.data.blockers, 2000)
+           && request.resource.data.blocked is bool;
+         allow update: if false;
+         allow delete: if signedIn() && resource.data.authorUid == me();
+       }
+       match /feedback/{fb} {
+         allow read: if canSeeProject(cid, pid);
+         allow create: if isSupervisor(cid) && request.resource.data.authorUid == me() && shortText(request.resource.data.text, 4000);
+         allow update: if false;
+         allow delete: if isSupervisor(cid) && resource.data.authorUid == me();
+       }
+       match /signoffs/{mkey} {
+         allow read: if canSeeProject(cid, pid);
+         allow create, delete: if isSupervisor(cid);
+         allow update: if false;
+       }
+       match /private/{doc} {
+         allow read, write: if isSupervisor(cid);   // assessment: never visible to students
+       }
+     }
+   }
+ }
+}
+* Rules are not filters. A student's project query must include where('studentUids', 'array-contains', uid); supervisors query the whole cohort.
+* Invite codes: at least 12 characters from crypto.getRandomValues. The code is the secret. Rules can't count uses, so supervisors revoke a code by deleting it; default expiry is 14 days.
+* Membership is not page access. Listing a uid in studentUids gives nothing unless that person is also a cohort member, so the pickers offer existing members only.
+Views
+Six views; the reference implementation shows each one working, so match its behaviour and copy.
+Library (public)
+* Left rail: search (title and question), Level (Any / UG / MSc), Data (Any / Open data / Simulation), Domain checkboxes, and the note "Every dataset link in the built-in library was checked on 26 Nov 2026."
+* Main: the template list (title, then domains · levels · data type) beside a brief inspector.
+* Brief sections, in order:
+   1. Question
+   2. Why it matters
+   3. Idea borrowed from another field
+   4. Hypothesis and what would prove it wrong
+   5. Data, with an "Unverified link" flag where verified is false
+   6. Methods
+   7. Milestones table with a UG/MSc toggle (weeks from the skeleton, text from focus[key] or the default)
+   8. Risks
+   9. Extension
+   10. Lesson from our pilot work, with provenance
+* Actions: Start this project (supervisors), Copy brief, Copy as SynapseAtlas JSON, Download .md, and Open in Catalog when catalogId is set.
+* Cohort-saved briefs show under the curated ones, labelled "Saved by a supervisor".
+Start project (dialog, supervisors)
+* Fields: cohort, title (prefilled), level, start date (default today), students (cohort members with role student), supervisors (self preselected).
+* Validation: title, start date and at least one student are required.
+* On create: freeze a copy of the template into brief; build milestones from the skeleton at the chosen level using the brief's focus; start progress empty and every rigour item at todo; write an audit entry.
+* An LLM draft can't be started until a supervisor has marked it reviewed.
+Cohort board
+* Summary line: active projects · need attention · check-ins in the last 7 days · milestones overdue.
+* Filter: Mine / Active / All. Students only ever see their own projects.
+* Columns: Student(s) · Project (title, level · week n) · Progress (bar + done/total) · Next milestone ("due 14 Dec" or "2 overdue") · Last check-in · Status. A row opens the workspace.
+* Empty states: supervisors see "Open the library, choose a project and select Start this project."; students see "When a supervisor starts a project with you as the student, it appears here."
+Members (supervisors)
+* The members list with roles and a remove action.
+* Create invite code: pick role and expiry, then show a copyable code and the join link /collaborate/projects/join?c=<cid>&code=<code>.
+* Join flow: the person signs in and the page creates members/{uid} with {role, inviteCode, addedAt}; the rules validate it.
+Project workspace
+* Header: back link, title, level · domains · start date · week n of N, the status label, students and supervisors. Supervisors also get Mark completed, Pause or Set active, Edit people, and Delete with a two-step confirm.
+* Milestones: each row shows week, title, focus text and one state: Signed off by X on date, Awaiting sign-off, Overdue, or Due on date. Students tick Done; supervisors Sign off or Undo sign-off. A signed-off milestone can't be unticked.
+* Rigour checklist: 8 items, each a state select plus an evidence field (an https link to a notebook, commit, figure, or a SynapseAtlas study or plug-in id). Students edit; don't re-render a field while it has focus.
+* Weekly check-ins: a student form with What I did (required), What's next, Blockers, Hours this week, and "I'm stuck and need help" (sets blocked). The log runs newest first and shows "Asked for help" in red with an icon. Authors can delete their own.
+* Supervisor feedback: a form for supervisors, and a log every project member can read.
+* Assessment: shown to supervisors only (the rules also hide its data). 7 criteria on a 1–5 scale (Not yet, Developing, Competent, Strong, Exceptional) plus notes, labelled "Visible to supervisors only. Formative: use your institution's marking scheme for grades."
+* Project brief: collapsible, read-only frozen copy.
+Method (public)
+Use the reference implementation's text: the six steps, lessons from the pilot work, guardrails for cross-domain work, and setup for your group.
+Drafting with an LLM
+Drafting runs on the server at POST /api/v1/projects/draft, so the model API key never reaches the browser. Only signed-in supervisors may call it (verify the Firebase ID token against Google's public keys; no Admin SDK needed), limited to 10 drafts per user per hour.
+Request body:
+{ "level": "UG" | "MSc", "domains": ["..."], "topic": "<=600 chars", "skills": "<=200 chars", "kind": "open" | "sim" | "any" }
+Prompt, used word for word; {allowed_datasets} is one name | url | access line per dataset:
+Design one research project brief for a {undergraduate (10-week) | master's (about 44-week)} student.
+Domains: {domains or "any of: <all 7>"}.
+Student interests: {topic or "not stated"}.
+Student skills: {skills or "not stated"}.
+Data preference: {an open dataset | simulation only | either open data or simulation}.
+
+The brief must follow this method:
+1. Start from an open problem with real consequences.
+2. Borrow one specific tool or idea from another field.
+3. State the hypothesis as a prediction about the shape or direction of an effect, and say what result would falsify it.
+4. Use open data or simulation, with an analysis plan written before the main analysis.
+5. Include a negative control (a test that should find nothing) and a positive control or simulation with a known answer.
+6. Report effect sizes with confidence intervals, and report null results.
+Only correlate signals measured in the same people at the same time.
+
+Allowed datasets (name | url | access). Use only these, copying name and url exactly, or use simulation. If none fits, give one data item named "Dataset to be identified by the supervisor" with an empty url:
+{allowed_datasets}
+Never invent datasets, URLs, accession numbers, citations or numerical results, and never claim prior findings.
+
+Reply with only a JSON object of this shape:
+{"title": string (max 80 characters), "domains": [strings from the domain list], "difficulty": "Introductory" | "Intermediate" | "Advanced", "skills": [strings],
+"question": string, "why": string, "borrowed": string, "hypothesis": string, "falsify": string,
+"data": [{"name": string, "url": string, "access": string}], "methods": [4 short strings],
+"focus": {"data": string, "baseline": string, "neg": string, "sim": string, "main": string}, "risks": [2 strings], "stretch": string}
+Write plain, short sentences a student can act on.
+* Allowed datasets: the curated template datasets plus Catalog datasets with provenance == "external-verified". Never user-published or synthetic demo data.
+* Validation on the server (port cleanDraft() from the reference implementation):
+   * Trim and cap every string; keep at most 6 methods, 4 risks, 5 skills and 3 datasets; drop unknown domains.
+   * Keep only https URLs. Set verified: true only for URLs on the allowed list; keep any other URL with verified: false.
+   * Set kind: "sim" when no dataset has a URL, and origin: "llm-draft" with provenance "Drafted with <model>, <date>".
+   * Missing question or hypothesis → HTTP 422, "The model returned an incomplete brief. Try again."
+* Review gate in the UI: a banner reads "Draft from the model. A supervisor must check the question, data and methods before a student starts. Links marked unverified are not in the checked list." Save to cohort library leaves reviewedBy unset; Mark reviewed sets reviewedBy and reviewedAt and enables Start.
+* Show "Thinking…" while waiting, a Stop button that aborts the request, and plain error messages.
+Exports and import
+A brief exports two ways, and the JSON form also imports into a cohort library.
+* Markdown (port briefMarkdown()): title; level · domains · difficulty; the brief sections; milestones as "Week n: title. focus"; the rigour checklist as - [ ] items.
+* JSON, schema synapseatlas.student-project/0.1:
+{
+ "schema": "synapseatlas.student-project/0.1",
+ "source": "SynapseAtlas Project Studio",
+ "title": "...", "level": "UG", "domains": ["..."],
+ "question": "...", "hypothesis": "...", "falsification": "...", "borrowedIdea": "...",
+ "datasets": [{ "name": "...", "url": "https://...", "access": "...", "linkVerified": true }],
+ "milestones": [{ "key": "question", "title": "...", "week": 1, "focus": "..." }],
+ "rigourChecklist": ["plan", "quality", "neg", "pos", "confound", "effect", "ident", "null"]
+}
+* Import sets origin: "supervisor" and recomputes verified against the allowed list. Never trust an incoming linkVerified.
+Audit and privacy
+Student records are personal data and may count as education records under FERPA or GDPR, so the module stores the minimum and logs every consequential change.
+* Audit events, appended to the existing /auditLogs: project.created, project.deleted, project.status, milestone.signoff, milestone.signoff_removed, assessment.saved, cohort.member_added, cohort.member_removed, invite.created.
+* Audit trust: these logs are written by the browser, so they show activity but don't prove it. Say so in the Compliance view; a tamper-evident log needs server-side writes.
+* Minimise: store uids only (no names or emails in project documents), offer no grades export, and keep free text to the listed fields.
+* Notice in the check-in and feedback forms: "Don't include health or other sensitive personal information."
+* Retention: archive a project 12 months after it is completed (configurable per cohort). Archived projects are read-only for supervisors and hidden from students.
+* Assessment lives only at /private/assessment and is never exported.
+Acceptance tests
+All 11 must pass before release. Tests 1–7 run in the Firebase emulator; 8–11 are UI checks. Update the status as you go.
+#
+	Test
+	Area
+	Status
+	1
+	Student A cannot read student B's project in the same cohort (get and list both denied)
+	Access rules
+	Not run
+	2
+	A student cannot read /private/assessment, list invites, or read anything in another cohort
+	Access rules
+	Not run
+	3
+	A student update touching any field other than progress, rigour or updatedAt is denied
+	Access rules
+	Not run
+	4
+	A student cannot create feedback or sign-offs, or delete someone else's check-in
+	Access rules
+	Not run
+	5
+	A check-in with authorUid not equal to the signed-in user, or did over 2,000 characters, is denied
+	Access rules
+	Not run
+	6
+	Joining with an expired, wrong-role or non-existent code is denied; a valid code creates a member with exactly that role
+	Access rules
+	Not run
+	7
+	A supervisor of cohort X cannot read or write cohort Y
+	Access rules
+	Not run
+	8
+	Status logic matches the data model section, including blocked taking precedence and the 10-day quiet rule
+	Behaviour
+	Not run
+	9
+	An LLM draft with an invented URL shows "Unverified link", and Start stays disabled until Mark reviewed
+	Behaviour
+	Not run
+	10
+	The library shows exactly the 12 curated templates, identical to project-studio-content.json
+	Behaviour
+	Not run
+	11
+	At 400 px wide, in light and dark themes: no sideways page scroll, and tables scroll inside their own box
+	Behaviour
+	Not run
+	Platform changes this module depends on
+The module is unsafe for students until SynapseAtlas makes these four changes, all from the earlier sense check.
+1. Dataset provenance. Add provenance: "external-verified" | "user-published" | "synthetic-demo" to Catalog datasets. Any seed or demo data that was generated rather than downloaded is synthetic-demo and visibly labelled. Only external-verified datasets (real DOI or URL, licence recorded) may appear in briefs.
+2. Cross-cohort guard in the Workbench. Allow correlation and phase-coupling views only when datasets share participants and a common time base. Otherwise show them side by side with "Different people: comparison only, no correlation."
+3. Large files. Raw recordings go in Cloud Storage or stay at the source repository; Firestore keeps metadata and small preview series (its documents cap at 1 MiB).
+4. Compliance wording. Replace "HIPAA/GDPR compliant" with "de-identified data only; publishers attest", and give genomic data a controlled-access tier.
+Build order
+Build in seven phases, and don't start a phase until the previous one meets its done-when condition. Phase 1 comes first because every later screen depends on the access rules being right.
+Phase
+	Deliverable
+	Done when
+	Status
+	1
+	Types, Firestore rules, emulator tests
+	Tests 1–7 pass
+	Not started
+	2
+	Seed /projectTemplates from the JSON; library, brief inspector, exports
+	Test 10 passes; exports match the export section
+	Not started
+	3
+	Cohorts, members, invite and join flow
+	Test 6 passes end to end
+	Not started
+	4
+	Project workspace: milestones, rigour, check-ins, feedback, sign-offs, assessment
+	Tests 3–5 pass through the UI
+	Not started
+	5
+	Cohort board and status logic
+	Test 8 passes
+	Not started
+	6
+	Draft endpoint and UI
+	Test 9 passes
+	Not started
+	7
+	Audit events, Catalog links, provenance field
+	Events appear in the Compliance view
+	Not started
+	Don'ts:
+* Don't regenerate or extend the library content.
+* Don't invent dataset links, accession numbers or lessons.
+* Don't let LLM drafts reach students without a supervisor's review.
+* Don't show assessments to students, in the UI or in exports.
+* Don't correlate data from different cohorts.

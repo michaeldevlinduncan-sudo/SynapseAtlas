@@ -1,0 +1,1207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Reusable Hardened Global Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'MichaelDevlinDuncan@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 12 && code.size() <= 64 && code.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function shortText(v, n) {
+      return v is string && v.size() <= n;
+    }
+
+    function isValidDomain(val) {
+      return val is string && val in [
+        'Physiology',
+        'Neuroscience',
+        'Cardiopulmonary & Autonomic',
+        'Biomechanics & Motor Control',
+        'Genomics & Molecular Biology',
+        'Cognitive & Computational Psychiatry',
+        'Endocrinology & Metabolic'
+      ];
+    }
+
+    function isValidFormat(val) {
+      return val is string && val in ['BIDS', 'NWB', 'EDF+', 'WFDB', 'C3D', 'CSV-FAIR'];
+    }
+
+    function isValidLicense(val) {
+      return val is string && val in ['CC0-1.0', 'CC-BY-4.0', 'ODC-BY', 'MIT-Data'];
+    }
+
+    function isValidCompliance(val) {
+      return val is string && val in ['HIPAA Safe Harbor', 'GDPR Pseudonymized', 'Dual HIPAA/GDPR'];
+    }
+
+    function isValidProvenance(val) {
+      return val is string && val in ['external-verified', 'user-published', 'synthetic-demo'];
+    }
+
+    function isValidAccessTier(val) {
+      return val is string && val in ['open', 'controlled'];
+    }
+
+    function isValidSha256(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
+    }
+
+    // -------------------------------------------------------------------------
+    // Project Studio Cohort & Role Helpers
+    // -------------------------------------------------------------------------
+    function cohortPath(cid) {
+      return /databases/$(database)/documents/cohorts/$(cid);
+    }
+
+    function memberPath(cid, uid) {
+      return /databases/$(database)/documents/cohorts/$(cid)/members/$(uid);
+    }
+
+    function isCohortMember(cid) {
+      return isSignedIn() && exists(memberPath(cid, request.auth.uid));
+    }
+
+    function isCohortSupervisor(cid) {
+      return isCohortMember(cid) && get(memberPath(cid, request.auth.uid)).data.role == 'supervisor';
+    }
+
+    function projectPath(cid, pid) {
+      return /databases/$(database)/documents/cohorts/$(cid)/projects/$(pid);
+    }
+
+    function isProjectStudent(cid, pid) {
+      return isCohortMember(cid)
+        && exists(projectPath(cid, pid))
+        && request.auth.uid in get(projectPath(cid, pid)).data.studentUids;
+    }
+
+    function canSeeProjectSubdoc(cid, pid) {
+      return isCohortSupervisor(cid)
+        || (isProjectStudent(cid, pid) && get(projectPath(cid, pid)).data.status != 'archived');
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidDataset(data) {
+      return data.keys().hasAll([
+          'accession', 'title', 'summary', 'primaryDomain', 'linkedDomains',
+          'format', 'modality', 'unit', 'samplingRateHz', 'subjectCount',
+          'license', 'complianceStandard', 'sha256', 'encryptedEnvelope',
+          'institution', 'authorName', 'ownerId', 'visibility', 'isCurated',
+          'sampleSeries', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'accession', 'title', 'summary', 'primaryDomain', 'linkedDomains',
+          'format', 'modality', 'unit', 'samplingRateHz', 'subjectCount',
+          'license', 'complianceStandard', 'provenance', 'accessTier',
+          'cohortGroupId', 'sourceUrl', 'doi', 'sha256', 'encryptedEnvelope',
+          'cipherPayload', 'institution', 'authorName', 'ownerId',
+          'visibility', 'isCurated', 'sampleSeries', 'createdAt', 'updatedAt'
+        ])
+        && data.accession is string && data.accession.size() >= 5 && data.accession.size() <= 40 && data.accession.matches('^[A-Z0-9\\-]+$')
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 180
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 2000
+        && isValidDomain(data.primaryDomain)
+        && data.linkedDomains is list && data.linkedDomains.size() <= 6
+        && (data.linkedDomains.size() == 0 || isValidDomain(data.linkedDomains[0]))
+        && isValidFormat(data.format)
+        && data.modality is string && data.modality.size() >= 2 && data.modality.size() <= 80
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 32
+        && data.samplingRateHz is number && data.samplingRateHz >= 0 && data.samplingRateHz <= 100000
+        && data.subjectCount is number && data.subjectCount >= 1 && data.subjectCount <= 1000000
+        && isValidLicense(data.license)
+        && isValidCompliance(data.complianceStandard)
+        && (!('provenance' in data) || isValidProvenance(data.provenance))
+        && (!('accessTier' in data) || isValidAccessTier(data.accessTier))
+        && (!('cohortGroupId' in data) || shortText(data.cohortGroupId, 64))
+        && (!('sourceUrl' in data) || shortText(data.sourceUrl, 500))
+        && (!('doi' in data) || shortText(data.doi, 128))
+        && isValidSha256(data.sha256)
+        && data.encryptedEnvelope is bool
+        && (!('cipherPayload' in data) || (data.cipherPayload is string && data.cipherPayload.size() <= 16000))
+        && data.institution is string && data.institution.size() >= 2 && data.institution.size() <= 120
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100
+        && isValidId(data.ownerId)
+        && data.visibility is string && data.visibility in ['public', 'restricted']
+        && data.isCurated is bool
+        && data.sampleSeries is list && data.sampleSeries.size() >= 4 && data.sampleSeries.size() <= 64
+        && data.sampleSeries[0] is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnotation(data, datasetId) {
+      return data.keys().hasAll([
+          'datasetId', 'authorId', 'authorName', 'category', 'timeSec', 'body', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'datasetId', 'authorId', 'authorName', 'category', 'timeSec', 'body', 'visibility', 'createdAt'
+        ])
+        && data.datasetId == datasetId
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.category is string && data.category in ['Observation', 'Artifact Flag', 'Cross-Domain Link', 'Protocol Note']
+        && data.timeSec is number && data.timeSec >= 0 && data.timeSec <= 86400
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 1000
+        && data.visibility is string && data.visibility in ['public', 'restricted']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnotationReply(data, datasetId, annotationId) {
+      return data.keys().hasAll([
+          'datasetId', 'annotationId', 'authorId', 'authorName', 'body', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'datasetId', 'annotationId', 'authorId', 'authorName', 'body', 'visibility', 'createdAt'
+        ])
+        && data.datasetId == datasetId
+        && data.annotationId == annotationId
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
+        && data.visibility is string && data.visibility in ['public', 'restricted']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPresence(data, datasetId, userId) {
+      return data.keys().hasAll([
+          'datasetId', 'userId', 'displayName', 'activeView', 'visibility', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'datasetId', 'userId', 'displayName', 'activeView', 'visibility', 'lastSeenAt'
+        ])
+        && data.datasetId == datasetId
+        && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.activeView is string && data.activeView.size() >= 1 && data.activeView.size() <= 64
+        && data.visibility == 'public'
+        && data.lastSeenAt is timestamp;
+    }
+
+    function isValidStudy(data) {
+      return data.keys().hasAll([
+          'title', 'hypothesis', 'datasetIds', 'normalization', 'smoothingWindow',
+          'peakCorrelation', 'ownerId', 'ownerName', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'hypothesis', 'datasetIds', 'normalization', 'smoothingWindow',
+          'peakCorrelation', 'ownerId', 'ownerName', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.hypothesis is string && data.hypothesis.size() >= 5 && data.hypothesis.size() <= 1500
+        && data.datasetIds is list && data.datasetIds.size() >= 2 && data.datasetIds.size() <= 4
+        && data.datasetIds[0] is string && data.datasetIds[0].size() <= 128
+        && data.normalization is string && data.normalization in ['raw', 'zscore', 'minmax']
+        && data.smoothingWindow is number && data.smoothingWindow >= 1 && data.smoothingWindow <= 15
+        && data.peakCorrelation is number && data.peakCorrelation >= -1 && data.peakCorrelation <= 1
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && data.visibility is string && data.visibility in ['public', 'restricted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyComment(data, studyId) {
+      return data.keys().hasAll([
+          'studyId', 'authorId', 'authorName', 'body', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'studyId', 'authorId', 'authorName', 'body', 'visibility', 'createdAt'
+        ])
+        && data.studyId == studyId
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 1200
+        && data.visibility is string && data.visibility in ['public', 'restricted']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlugin(data) {
+      return data.keys().hasAll([
+          'name', 'description', 'targetFormat', 'version', 'code',
+          'authorId', 'authorName', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'description', 'targetFormat', 'version', 'code',
+          'authorId', 'authorName', 'visibility', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 3 && data.name.size() <= 100
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 600
+        && data.targetFormat is string && data.targetFormat in ['ALL', 'BIDS', 'NWB', 'EDF+', 'WFDB', 'C3D', 'CSV-FAIR']
+        && data.version is string && data.version.size() >= 3 && data.version.size() <= 24 && data.version.matches('^[0-9]+\\.[0-9]+\\.[0-9]+$')
+        && data.code is string && data.code.size() >= 10 && data.code.size() <= 8000
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.visibility is string && data.visibility in ['public', 'private']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'action', 'targetId', 'summary', 'actorId', 'actorName', 'sha256', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'action', 'targetId', 'summary', 'actorId', 'actorName', 'sha256', 'createdAt'
+        ])
+        && data.action is string && data.action in [
+          'DATASET_PUBLISHED', 'PHI_SCAN_PASSED', 'CHECKSUM_VERIFIED',
+          'FORMAT_EXPORTED', 'PLUGIN_REGISTERED', 'DUA_SIGNED', 'API_KEY_ROTATED',
+          'project.created', 'project.deleted', 'project.status',
+          'milestone.signoff', 'milestone.signoff_removed', 'assessment.saved',
+          'cohort.member_added', 'cohort.member_removed', 'invite.created',
+          'agent.imported', 'agent.refereed', 'agent.promoted_study'
+        ]
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 4 && data.summary.size() <= 400
+        && isValidId(data.actorId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && isValidSha256(data.sha256)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityEvent(data) {
+      return data.keys().hasAll([
+          'eventType', 'actorId', 'actorName', 'targetId', 'targetLabel',
+          'summary', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventType', 'actorId', 'actorName', 'targetId', 'targetLabel',
+          'summary', 'detail', 'datasetIds', 'timeSec', 'normalization',
+          'smoothingWindow', 'windowStart', 'windowEnd', 'visibility', 'createdAt'
+        ])
+        && data.eventType is string && data.eventType in [
+          'annotation_added', 'annotation_deleted', 'annotation_reply_added',
+          'workbench_params_updated', 'study_saved', 'study_comment_added'
+        ]
+        && isValidId(data.actorId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.targetLabel is string && data.targetLabel.size() >= 1 && data.targetLabel.size() <= 160
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 300
+        && (!('detail' in data) || (data.detail is string && data.detail.size() <= 220))
+        && (!('datasetIds' in data) || (
+          data.datasetIds is list
+          && data.datasetIds.size() >= 1
+          && data.datasetIds.size() <= 4
+          && data.datasetIds[0] is string
+          && data.datasetIds[0].size() >= 1
+          && data.datasetIds[0].size() <= 128
+        ))
+        && (!('timeSec' in data) || (data.timeSec is number && data.timeSec >= 0 && data.timeSec <= 86400))
+        && (!('normalization' in data) || (data.normalization is string && data.normalization in ['raw', 'zscore', 'minmax']))
+        && (!('smoothingWindow' in data) || (data.smoothingWindow is number && data.smoothingWindow >= 1 && data.smoothingWindow <= 15))
+        && (!('windowStart' in data) || (data.windowStart is number && data.windowStart >= 0 && data.windowStart <= 47))
+        && (!('windowEnd' in data) || (data.windowEnd is number && data.windowEnd >= 0 && data.windowEnd <= 47))
+        && data.visibility is string && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'institution', 'specialty', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'institution', 'specialty', 'updatedAt'])
+        && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.institution is string && data.institution.size() >= 1 && data.institution.size() <= 120
+        && data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateAccount(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'duaAccepted', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'email', 'duaAccepted', 'apiKeyPrefix', 'apiKeyHash', 'updatedAt'])
+        && data.userId == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.duaAccepted is bool
+        && (!('apiKeyPrefix' in data) || (data.apiKeyPrefix is string && data.apiKeyPrefix.size() <= 24))
+        && (!('apiKeyHash' in data) || (data.apiKeyHash is string && data.apiKeyHash.size() <= 64))
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Project Studio Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidBrief(data) {
+      return data.keys().hasAll([
+          'title', 'domains', 'levels', 'skills', 'kind',
+          'question', 'why', 'borrowed', 'hypothesis', 'falsify',
+          'data', 'methods', 'focus', 'risks', 'origin'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'domains', 'levels', 'difficulty', 'skills', 'kind',
+          'question', 'why', 'borrowed', 'hypothesis', 'falsify',
+          'data', 'methods', 'focus', 'risks', 'stretch', 'lesson',
+          'provenance', 'origin', 'reviewedBy', 'reviewedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.domains is list && data.domains.size() >= 1 && data.domains.size() <= 7
+        && data.levels is list && data.levels.size() >= 1 && data.levels.size() <= 2
+        && (!('difficulty' in data) || data.difficulty in ['Introductory', 'Intermediate', 'Advanced'])
+        && data.skills is list && data.skills.size() <= 10
+        && data.kind in ['open', 'sim']
+        && data.question is string && data.question.size() >= 5 && data.question.size() <= 1500
+        && data.why is string && data.why.size() <= 2000
+        && data.borrowed is string && data.borrowed.size() <= 1500
+        && data.hypothesis is string && data.hypothesis.size() >= 5 && data.hypothesis.size() <= 1500
+        && data.falsify is string && data.falsify.size() <= 1500
+        && data.data is list && data.data.size() <= 6
+        && data.methods is list && data.methods.size() <= 10
+        && data.focus is map
+        && data.risks is list && data.risks.size() <= 8
+        && (!('stretch' in data) || shortText(data.stretch, 1500))
+        && (!('lesson' in data) || shortText(data.lesson, 2000))
+        && (!('provenance' in data) || shortText(data.provenance, 300))
+        && data.origin in ['curated', 'supervisor', 'llm-draft']
+        && (!('reviewedBy' in data) || isValidId(data.reviewedBy))
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp);
+    }
+
+    function isValidCohort(data) {
+      return data.keys().hasAll(['name', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['name', 'institution', 'createdBy', 'createdAt', 'archivedAt', 'retentionMonths'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && (!('institution' in data) || shortText(data.institution, 120))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && (!('archivedAt' in data) || data.archivedAt is timestamp)
+        && (!('retentionMonths' in data) || (data.retentionMonths is number && data.retentionMonths >= 1 && data.retentionMonths <= 120));
+    }
+
+    function isValidCohortMember(data) {
+      return data.keys().hasAll(['role', 'addedAt'])
+        && data.keys().hasOnly(['role', 'addedAt', 'inviteCode'])
+        && data.role in ['supervisor', 'student']
+        && data.addedAt is timestamp
+        && (!('inviteCode' in data) || isValidInviteCode(data.inviteCode));
+    }
+
+    function isValidCohortInvite(data) {
+      return data.keys().hasAll(['role', 'createdBy', 'expiresAt'])
+        && data.keys().hasOnly(['role', 'createdBy', 'expiresAt', 'label'])
+        && data.role in ['supervisor', 'student']
+        && isValidId(data.createdBy)
+        && data.expiresAt is timestamp
+        && (!('label' in data) || shortText(data.label, 80));
+    }
+
+    function isValidAgentRunSummary(ar) {
+      return ar is map
+        && ar.keys().hasAll([
+          'runId', 'templateId', 'agentName', 'agentModel', 'planSha256',
+          'planVersionsCount', 'planPostHocAmended', 'ledgerEventCount',
+          'fetchCount', 'failedRunCount', 'deviationCount', 'citeCount',
+          'checkReportPassed', 'refereeVerdict', 'importedAtMs'
+        ])
+        && ar.keys().hasOnly([
+          'runId', 'templateId', 'agentName', 'agentModel', 'planSha256',
+          'planVersionsCount', 'planPostHocAmended', 'ledgerEventCount',
+          'fetchCount', 'failedRunCount', 'deviationCount', 'citeCount',
+          'checkReportPassed', 'replicationMatched', 'hashVerifiedCount',
+          'hashMismatchCount', 'refereeVerdict', 'refereeCount',
+          'hasAcceptVerdict', 'hasMajorRevisions', 'refereeModel',
+          'refereeAtMs', 'promotedStudyId', 'importedAtMs'
+        ])
+        && ar.runId is string && ar.runId.size() >= 1 && ar.runId.size() <= 128
+        && ar.templateId is string && ar.templateId.size() >= 1 && ar.templateId.size() <= 128
+        && ar.agentName is string && ar.agentName.size() >= 1 && ar.agentName.size() <= 120
+        && ar.agentModel is string && ar.agentModel.size() >= 1 && ar.agentModel.size() <= 120
+        && (ar.planSha256 == null || isValidSha256(ar.planSha256))
+        && ar.planVersionsCount is number && ar.planVersionsCount >= 0 && ar.planVersionsCount <= 100
+        && ar.planPostHocAmended is bool
+        && ar.ledgerEventCount is number && ar.ledgerEventCount >= 0 && ar.ledgerEventCount <= 100000
+        && ar.fetchCount is number && ar.fetchCount >= 0 && ar.fetchCount <= 100000
+        && ar.failedRunCount is number && ar.failedRunCount >= 0 && ar.failedRunCount <= 10000
+        && ar.deviationCount is number && ar.deviationCount >= 0 && ar.deviationCount <= 1000
+        && ar.citeCount is number && ar.citeCount >= 0 && ar.citeCount <= 1000
+        && ar.checkReportPassed is bool
+        && (!('replicationMatched' in ar) || ar.replicationMatched is bool)
+        && (!('hashVerifiedCount' in ar) || (ar.hashVerifiedCount is number && ar.hashVerifiedCount >= 0 && ar.hashVerifiedCount <= 1000))
+        && (!('hashMismatchCount' in ar) || (ar.hashMismatchCount is number && ar.hashMismatchCount >= 0 && ar.hashMismatchCount <= 1000))
+        && ar.refereeVerdict in ['pending', 'accept', 'minor revisions', 'major revisions']
+        && (!('refereeCount' in ar) || (ar.refereeCount is number && ar.refereeCount >= 0 && ar.refereeCount <= 20))
+        && (!('hasAcceptVerdict' in ar) || ar.hasAcceptVerdict is bool)
+        && (!('hasMajorRevisions' in ar) || ar.hasMajorRevisions is bool)
+        && (!('refereeModel' in ar) || shortText(ar.refereeModel, 120))
+        && (!('refereeAtMs' in ar) || ar.refereeAtMs is number)
+        && (!('promotedStudyId' in ar) || isValidId(ar.promotedStudyId))
+        && ar.importedAtMs is number;
+    }
+
+    function isValidAgentBundle(data) {
+      return data.keys().hasAll([
+          'runId', 'templateId', 'agentName', 'agentModel', 'created',
+          'planSha256', 'planLockedMd', 'reportMd', 'runlogMd', 'deviationsMd',
+          'noveltyMd', 'qualityMd', 'importedRefereeMd', 'ledgerEvents',
+          'resultsFiles', 'codeFiles', 'figureNames', 'deterministicChecks',
+          'refereeAudit', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'runId', 'templateId', 'agentName', 'agentModel', 'created',
+          'bundleFormat', 'planSha256', 'planLockedMd', 'reportMd', 'runlogMd',
+          'deviationsMd', 'noveltyMd', 'qualityMd', 'importedRefereeMd',
+          'ledgerEvents', 'resultsFiles', 'codeFiles', 'figureNames',
+          'deterministicChecks', 'hashVerification', 'refereeReviews',
+          'refereeAudit', 'updatedAt'
+        ])
+        && data.runId is string && data.runId.size() >= 1 && data.runId.size() <= 128
+        && data.templateId is string && data.templateId.size() >= 1 && data.templateId.size() <= 128
+        && data.agentName is string && data.agentName.size() >= 1 && data.agentName.size() <= 120
+        && data.agentModel is string && data.agentModel.size() >= 1 && data.agentModel.size() <= 120
+        && shortText(data.created, 64)
+        && (!('bundleFormat' in data) || data.bundleFormat in ['zip', 'folder', 'json'])
+        && (data.planSha256 == null || isValidSha256(data.planSha256))
+        && shortText(data.planLockedMd, 60000)
+        && shortText(data.reportMd, 80000)
+        && shortText(data.runlogMd, 40000)
+        && shortText(data.deviationsMd, 20000)
+        && shortText(data.noveltyMd, 30000)
+        && shortText(data.qualityMd, 30000)
+        && shortText(data.importedRefereeMd, 60000)
+        && data.ledgerEvents is list && data.ledgerEvents.size() <= 500
+        && data.resultsFiles is list && data.resultsFiles.size() <= 20
+        && data.codeFiles is list && data.codeFiles.size() <= 20
+        && data.figureNames is list && data.figureNames.size() <= 40
+        && data.deterministicChecks is map
+        && (!('hashVerification' in data) || data.hashVerification is map)
+        && (!('refereeReviews' in data) || (data.refereeReviews is list && data.refereeReviews.size() <= 12))
+        && (data.refereeAudit == null || data.refereeAudit is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentProject(data) {
+      return data.keys().hasAll([
+          'title', 'level', 'templateId', 'brief', 'studentUids', 'supervisorUids',
+          'startDate', 'status', 'milestones', 'progress', 'rigour',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'level', 'templateId', 'brief', 'studentUids', 'supervisorUids',
+          'startDate', 'status', 'milestones', 'progress', 'rigour', 'agentRun',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.level in ['UG', 'MSc']
+        && (data.templateId == null || isValidId(data.templateId))
+        && data.brief is map
+        && data.studentUids is list && data.studentUids.size() >= 1 && data.studentUids.size() <= 20
+        && data.supervisorUids is list && data.supervisorUids.size() >= 1 && data.supervisorUids.size() <= 10
+        && data.startDate is string && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status in ['active', 'paused', 'completed', 'archived']
+        && data.milestones is list && data.milestones.size() >= 1 && data.milestones.size() <= 15
+        && data.progress is map
+        && data.rigour is map
+        && (!('agentRun' in data) || isValidAgentRunSummary(data.agentRun))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCheckIn(data) {
+      return data.keys().hasAll(['authorUid', 'createdAt', 'week', 'did', 'next', 'blockers', 'blocked', 'hours'])
+        && data.keys().hasOnly(['authorUid', 'createdAt', 'week', 'did', 'next', 'blockers', 'blocked', 'hours'])
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.week is number && data.week >= 0 && data.week <= 100
+        && data.did is string && data.did.size() >= 1 && data.did.size() <= 2000
+        && shortText(data.next, 2000)
+        && shortText(data.blockers, 2000)
+        && data.blocked is bool
+        && data.hours is number && data.hours >= 0 && data.hours <= 168;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['authorUid', 'createdAt', 'text'])
+        && data.keys().hasOnly(['authorUid', 'createdAt', 'text', 'milestoneKey'])
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 4000
+        && (!('milestoneKey' in data) || data.milestoneKey in [
+          'question', 'data', 'plan', 'baseline', 'neg', 'sim', 'main', 'robust', 'draft', 'final'
+        ]);
+    }
+
+    function isValidSignOff(data) {
+      return data.keys().hasAll(['byUid', 'at'])
+        && data.keys().hasOnly(['byUid', 'at'])
+        && isValidId(data.byUid)
+        && data.at is timestamp;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll(['scores', 'notes', 'byUid', 'updatedAt'])
+        && data.keys().hasOnly(['scores', 'notes', 'byUid', 'updatedAt'])
+        && data.scores is map
+        && shortText(data.notes, 4000)
+        && isValidId(data.byUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCohortRef(data, cohortId) {
+      return data.keys().hasAll(['cohortId', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['cohortId', 'role', 'joinedAt'])
+        && data.cohortId == cohortId
+        && data.role in ['supervisor', 'student']
+        && data.joinedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Datasets
+    match /datasets/{datasetId} {
+      allow get: if isValidId(datasetId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isBootstrappedAdmin()
+      );
+
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(datasetId)
+        && isValidDataset(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(datasetId)
+        && isValidDataset(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().accession == existing().accession
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'summary', 'linkedDomains', 'visibility', 'license', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(datasetId)
+        && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      // 1a. Live Annotations Subcollection
+      match /annotations/{annotationId} {
+        allow get: if isValidId(datasetId) && isValidId(annotationId) && (
+          existing().visibility == 'public' ||
+          (isSignedIn() && existing().authorId == request.auth.uid) ||
+          isBootstrappedAdmin()
+        );
+
+        allow list: if existing().visibility == 'public' ||
+          (isSignedIn() && existing().authorId == request.auth.uid) ||
+          isBootstrappedAdmin();
+
+        allow create: if isVerifiedUser()
+          && isValidId(datasetId)
+          && isValidId(annotationId)
+          && isValidAnnotation(incoming(), datasetId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/datasets/$(datasetId));
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(datasetId)
+          && isValidId(annotationId)
+          && (existing().authorId == request.auth.uid || isBootstrappedAdmin());
+
+        // 1a-i. Linked Annotation Thread Replies Subcollection
+        match /replies/{replyId} {
+          allow get: if isValidId(datasetId) && isValidId(annotationId) && isValidId(replyId) && (
+            existing().visibility == 'public' ||
+            (isSignedIn() && existing().authorId == request.auth.uid) ||
+            isBootstrappedAdmin()
+          );
+
+          allow list: if existing().visibility == 'public' ||
+            (isSignedIn() && existing().authorId == request.auth.uid) ||
+            isBootstrappedAdmin();
+
+          allow create: if isVerifiedUser()
+            && isValidId(datasetId)
+            && isValidId(annotationId)
+            && isValidId(replyId)
+            && isValidAnnotationReply(incoming(), datasetId, annotationId)
+            && incoming().authorId == request.auth.uid
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/datasets/$(datasetId)/annotations/$(annotationId));
+
+          allow update: if false;
+
+          allow delete: if isVerifiedUser()
+            && isValidId(datasetId)
+            && isValidId(annotationId)
+            && isValidId(replyId)
+            && (existing().authorId == request.auth.uid || isBootstrappedAdmin());
+        }
+      }
+
+      // 1b. Live Presence Subcollection
+      match /presence/{userId} {
+        allow get: if isValidId(datasetId) && isValidId(userId) && existing().visibility == 'public';
+        allow list: if existing().visibility == 'public';
+
+        allow create: if isVerifiedUser()
+          && isValidId(datasetId)
+          && isValidId(userId)
+          && request.auth.uid == userId
+          && isValidPresence(incoming(), datasetId, userId)
+          && incoming().lastSeenAt == request.time
+          && exists(/databases/$(database)/documents/datasets/$(datasetId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(datasetId)
+          && isValidId(userId)
+          && request.auth.uid == userId
+          && isValidPresence(incoming(), datasetId, userId)
+          && incoming().datasetId == existing().datasetId
+          && incoming().userId == existing().userId
+          && incoming().lastSeenAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeView', 'lastSeenAt']);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(datasetId)
+          && isValidId(userId)
+          && (request.auth.uid == userId || isBootstrappedAdmin());
+      }
+    }
+
+    // 2. Cross-Domain Studies
+    match /studies/{studyId} {
+      allow get: if isValidId(studyId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isBootstrappedAdmin()
+      );
+
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(studyId)
+        && isValidStudy(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(studyId)
+        && isValidStudy(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'hypothesis', 'datasetIds', 'normalization', 'smoothingWindow', 'peakCorrelation', 'visibility', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(studyId)
+        && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      // 2a. Study Discussion Comments
+      match /comments/{commentId} {
+        allow get: if isValidId(studyId) && isValidId(commentId) && (
+          existing().visibility == 'public' ||
+          (isSignedIn() && existing().authorId == request.auth.uid) ||
+          isBootstrappedAdmin()
+        );
+
+        allow list: if existing().visibility == 'public' ||
+          (isSignedIn() && existing().authorId == request.auth.uid) ||
+          isBootstrappedAdmin();
+
+        allow create: if isVerifiedUser()
+          && isValidId(studyId)
+          && isValidId(commentId)
+          && isValidStudyComment(incoming(), studyId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/studies/$(studyId));
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(studyId)
+          && isValidId(commentId)
+          && (existing().authorId == request.auth.uid || isBootstrappedAdmin());
+      }
+    }
+
+    // 3. Custom Analysis Plug-Ins
+    match /plugins/{pluginId} {
+      allow get: if isValidId(pluginId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isBootstrappedAdmin()
+      );
+
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().authorId == request.auth.uid) ||
+        isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(pluginId)
+        && isValidPlugin(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(pluginId)
+        && isValidPlugin(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedAdmin() ||
+          (
+            existing().authorId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'description', 'targetFormat', 'version', 'code', 'visibility', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(pluginId)
+        && (existing().authorId == request.auth.uid || isBootstrappedAdmin());
+    }
+
+    // 4. Append-Only Compliance & Project Studio Activity Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId) && (
+        existing().actorId == request.auth.uid || isBootstrappedAdmin()
+      );
+
+      allow list: if isVerifiedUser() && (
+        existing().actorId == request.auth.uid || isBootstrappedAdmin()
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 4b. Real-Time Collaborative Activity Stream (Annotations & Workbench Parameters)
+    match /activityEvents/{eventId} {
+      allow get: if isValidId(eventId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().actorId == request.auth.uid) ||
+        isBootstrappedAdmin()
+      );
+
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && existing().actorId == request.auth.uid) ||
+        isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidActivityEvent(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(eventId)
+        && (existing().actorId == request.auth.uid || isBootstrappedAdmin());
+    }
+
+    // 5. Split User Profiles (Strict PII Isolation) & Owner Cohort Index
+    match /users/{userId}/public/profile {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'institution', 'specialty', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /users/{userId}/private/account {
+      allow get: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPrivateAccount(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPrivateAccount(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'duaAccepted', 'apiKeyPrefix', 'apiKeyHash', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /users/{userId}/cohortRefs/{cohortId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && isValidId(cohortId) && isOwner(userId);
+      allow list: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(cohortId)
+        && isOwner(userId)
+        && isValidCohortRef(incoming(), cohortId)
+        && incoming().joinedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidId(cohortId)
+        && isOwner(userId)
+        && isValidCohortRef(incoming(), cohortId)
+        && incoming().cohortId == existing().cohortId;
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(cohortId) && isOwner(userId);
+    }
+
+    // 6. Project Studio: Curated Read-Only Project Templates (Admin-Seeded)
+    match /projectTemplates/{tid} {
+      allow get: if isValidId(tid);
+      allow list: if true;
+
+      allow create, update: if isBootstrappedAdmin()
+        && isValidId(tid)
+        && isValidBrief(incoming())
+        && incoming().origin == 'curated';
+
+      allow delete: if isBootstrappedAdmin() && isValidId(tid);
+    }
+
+    // 7. Project Studio: Cohorts, Members, Invites, Saved Briefs, & Projects
+    match /cohorts/{cid} {
+      allow get: if isValidId(cid) && isCohortMember(cid);
+      allow list: if false; // Users enumerate cohorts via /users/{uid}/cohortRefs
+
+      allow create: if isVerifiedUser()
+        && isValidId(cid)
+        && isValidCohort(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(cid)
+        && isCohortSupervisor(cid)
+        && isValidCohort(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt;
+
+      allow delete: if false; // Archive cohort instead
+
+      // 7a. Cohort Members
+      match /members/{mid} {
+        allow get: if isValidId(cid) && isValidId(mid) && isCohortMember(cid);
+        allow list: if isValidId(cid) && isCohortMember(cid);
+
+        allow create: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidId(mid)
+          && mid == request.auth.uid
+          && isValidCohortMember(incoming())
+          && incoming().addedAt == request.time
+          && (
+            (
+              exists(cohortPath(cid))
+              && get(cohortPath(cid)).data.createdBy == request.auth.uid
+              && incoming().role == 'supervisor'
+            )
+            || (
+              'inviteCode' in incoming()
+              && isValidInviteCode(incoming().inviteCode)
+              && exists(/databases/$(database)/documents/cohorts/$(cid)/invites/$(incoming().inviteCode))
+              && get(/databases/$(database)/documents/cohorts/$(cid)/invites/$(incoming().inviteCode)).data.role == incoming().role
+              && get(/databases/$(database)/documents/cohorts/$(cid)/invites/$(incoming().inviteCode)).data.expiresAt > request.time
+            )
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidId(mid)
+          && isCohortSupervisor(cid)
+          && isValidCohortMember(incoming())
+          && incoming().addedAt == existing().addedAt;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidId(mid)
+          && (isCohortSupervisor(cid) || mid == request.auth.uid);
+      }
+
+      // 7b. Cryptographic Invite Codes
+      match /invites/{code} {
+        allow get: if isSignedIn() && isValidId(cid) && isValidInviteCode(code);
+        allow list: if isValidId(cid) && isCohortSupervisor(cid);
+
+        allow create: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidInviteCode(code)
+          && isCohortSupervisor(cid)
+          && isValidCohortInvite(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().expiresAt > request.time;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidInviteCode(code)
+          && isCohortSupervisor(cid);
+      }
+
+      // 7c. Cohort-Saved & Drafted Project Briefs
+      match /templates/{tid} {
+        allow get: if isValidId(cid) && isValidId(tid) && isCohortMember(cid);
+        allow list: if isValidId(cid) && isCohortMember(cid);
+
+        allow create, update: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidId(tid)
+          && isCohortSupervisor(cid)
+          && isValidBrief(incoming());
+
+        allow delete: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidId(tid)
+          && isCohortSupervisor(cid);
+      }
+
+      // 7d. Student Projects
+      match /projects/{pid} {
+        allow get: if isValidId(cid) && isValidId(pid) && (
+          isCohortSupervisor(cid)
+          || (isCohortMember(cid) && request.auth.uid in existing().studentUids && existing().status != 'archived')
+        );
+
+        allow list: if isValidId(cid) && (
+          isCohortSupervisor(cid)
+          || (isCohortMember(cid) && request.auth.uid in existing().studentUids)
+        );
+
+        allow create: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidId(pid)
+          && isCohortSupervisor(cid)
+          && isValidStudentProject(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidId(pid)
+          && existing().status != 'archived'
+          && isValidStudentProject(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isCohortSupervisor(cid)
+            || (
+              isCohortMember(cid)
+              && request.auth.uid in existing().studentUids
+              && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'rigour', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(cid)
+          && isValidId(pid)
+          && isCohortSupervisor(cid);
+
+        // 7d-i. Weekly Check-Ins
+        match /checkins/{ck} {
+          allow get: if isValidId(cid) && isValidId(pid) && isValidId(ck) && canSeeProjectSubdoc(cid, pid);
+          allow list: if isValidId(cid) && isValidId(pid) && canSeeProjectSubdoc(cid, pid);
+
+          allow create: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isValidId(ck)
+            && isProjectStudent(cid, pid)
+            && get(projectPath(cid, pid)).data.status != 'archived'
+            && isValidCheckIn(incoming())
+            && incoming().authorUid == request.auth.uid
+            && incoming().createdAt == request.time;
+
+          allow update: if false;
+
+          allow delete: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isValidId(ck)
+            && existing().authorUid == request.auth.uid;
+        }
+
+        // 7d-ii. Supervisor Feedback
+        match /feedback/{fb} {
+          allow get: if isValidId(cid) && isValidId(pid) && isValidId(fb) && canSeeProjectSubdoc(cid, pid);
+          allow list: if isValidId(cid) && isValidId(pid) && canSeeProjectSubdoc(cid, pid);
+
+          allow create: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isValidId(fb)
+            && isCohortSupervisor(cid)
+            && exists(projectPath(cid, pid))
+            && get(projectPath(cid, pid)).data.status != 'archived'
+            && isValidFeedback(incoming())
+            && incoming().authorUid == request.auth.uid
+            && incoming().createdAt == request.time;
+
+          allow update: if false;
+
+          allow delete: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isValidId(fb)
+            && isCohortSupervisor(cid)
+            && existing().authorUid == request.auth.uid;
+        }
+
+        // 7d-iii. Supervisor Milestone Sign-Offs
+        match /signoffs/{mkey} {
+          allow get: if isValidId(cid) && isValidId(pid) && isValidId(mkey) && canSeeProjectSubdoc(cid, pid);
+          allow list: if isValidId(cid) && isValidId(pid) && canSeeProjectSubdoc(cid, pid);
+
+          allow create: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && mkey in ['question', 'data', 'plan', 'baseline', 'neg', 'sim', 'main', 'robust', 'draft', 'final']
+            && isCohortSupervisor(cid)
+            && exists(projectPath(cid, pid))
+            && get(projectPath(cid, pid)).data.status != 'archived'
+            && isValidSignOff(incoming())
+            && incoming().byUid == request.auth.uid
+            && incoming().at == request.time;
+
+          allow update: if false;
+
+          allow delete: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isCohortSupervisor(cid);
+        }
+
+        // 7d-iv. Supervisor-Only Private Assessment (Never readable by students)
+        match /private/{docId} {
+          allow get: if isValidId(cid) && isValidId(pid) && isValidId(docId) && isCohortSupervisor(cid);
+          allow list: if isValidId(cid) && isValidId(pid) && isCohortSupervisor(cid);
+
+          allow create, update: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isValidId(docId)
+            && isCohortSupervisor(cid)
+            && exists(projectPath(cid, pid))
+            && get(projectPath(cid, pid)).data.status != 'archived'
+            && isValidAssessment(incoming())
+            && incoming().byUid == request.auth.uid
+            && incoming().updatedAt == request.time;
+
+          allow delete: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isValidId(docId)
+            && isCohortSupervisor(cid);
+        }
+
+        // 7d-v. Research Agent Run Bundle & Cross-Model Referee Audit
+        match /agentBundle/{docId} {
+          allow get: if isValidId(cid) && isValidId(pid) && isValidId(docId) && canSeeProjectSubdoc(cid, pid);
+          allow list: if isValidId(cid) && isValidId(pid) && canSeeProjectSubdoc(cid, pid);
+
+          allow create, update: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isValidId(docId)
+            && isCohortSupervisor(cid)
+            && exists(projectPath(cid, pid))
+            && get(projectPath(cid, pid)).data.status != 'archived'
+            && isValidAgentBundle(incoming())
+            && incoming().updatedAt == request.time;
+
+          allow delete: if isVerifiedUser()
+            && isValidId(cid)
+            && isValidId(pid)
+            && isValidId(docId)
+            && isCohortSupervisor(cid);
+        }
+      }
+    }
+  }
+}

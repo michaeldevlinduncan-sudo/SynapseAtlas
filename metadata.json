@@ -1,0 +1,8 @@
+{
+  "name": "SynapseAtlas",
+  "description": "Interdisciplinary open-source scientific data repository and cross-domain analysis workbench for Physiology, Neuroscience, and integrated biological systems.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
