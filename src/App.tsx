@@ -21,7 +21,7 @@ function SynapseAtlasShell() {
   const { user, datasets, signInWithGoogle } = useFirebase();
 
   const isProjectStudioUrl =
-    typeof window !== 'undefined' && window.location.pathname.startsWith('/collaborate/projects');
+    typeof window !== 'undefined' && window.location.pathname.includes('/collaborate/projects');
 
   const [activeSection, setActiveSection] = useState<NavSection>(
     isProjectStudioUrl ? 'collaborate' : 'catalog'
@@ -44,7 +44,7 @@ function SynapseAtlasShell() {
 
   useEffect(() => {
     const onPop = () => {
-      if (window.location.pathname.startsWith('/collaborate/projects')) {
+      if (window.location.pathname.includes('/collaborate/projects')) {
         setActiveSection('collaborate');
         setCollaborateMode('projects');
       }
